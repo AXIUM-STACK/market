@@ -1,131 +1,65 @@
 /**
  * services/boutique.service.ts
  *
- * Service pour les endpoints du tag "boutique".
- * Routes couvertes (source OpenAPI) :
- *   GET    /boutique/list           — Lister les boutiques (paginé)
- *   GET    /boutique/view/{id}      — Voir une boutique
- *   POST   /boutique/create         — Créer une boutique (auth)
- *   PATCH  /boutique/{id}           — Modifier une boutique (auth)
- *   PUT    /boutique/upload/photo   — Upload photo(s) de boutique (auth, multipart)
- *
- * ⚠️ Pas de DELETE boutique dans l'OpenAPI.
- * ⚠️ L'adresse textuelle ne peut pas être modifiée (absente de QueryShopUpdate).
- * ⚠️ L'ordre des axes X/Y (longitude/latitude) n'est pas précisé dans l'OpenAPI.
+ * Service pour les boutiques publiques (/api/v1/public/shops).
  */
 
 import { apiClient } from "@/services/api";
-import type {
-  Boutique,
-  BoutiqueCreationRequest,
-  BoutiquePhotoUploadParams,
-  BoutiqueUpdateRequest,
-  PaginatedBoutique,
-  PaginationParams,
-} from "@/types/api.types";
+import type { PublicShopFilters, Shop } from "@/types/api.types";
 
 export const boutiqueService = {
   /**
-   * GET /boutique/list
-   * Lister les boutiques avec pagination.
-   * Auth : NON requise
-   *
-   * @param params - page (min:1, default:1), size (min:1, max:20, default:5)
-   *
-   * ⚠️ Schema de réponse = {} dans l'OpenAPI.
-   * ⚠️ Aucun filtre disponible (pas de filtre par nom, adresse, zone géo...).
+   * Liste paginée des boutiques publiques actives
+   * GET /api/v1/public/shops
    */
-  async list(params: PaginationParams = {}): Promise<PaginatedBoutique> {
+  async list(filters: PublicShopFilters = {}): Promise<Shop[]> {
     const searchParams = new URLSearchParams();
-    if (params.page !== undefined) searchParams.set("page", String(params.page));
-    if (params.size !== undefined) searchParams.set("size", String(params.size));
+
+    if (filters.page !== undefined) searchParams.set("page", String(filters.page));
+    const limit = filters.limit ?? (filters as any).size ?? 20;
+    searchParams.set("limit", String(limit));
+
+    if (filters.q) searchParams.set("q", filters.q);
+    if (filters.featured !== undefined) searchParams.set("featured", String(filters.featured));
+    if (filters.sort) searchParams.set("sort", filters.sort);
 
     const query = searchParams.toString();
-    const path = `/boutique/list${query ? `?${query}` : ""}`;
+    const endpoint = `/public/shops${query ? `?${query}` : ""}`;
 
-    return apiClient.get<PaginatedBoutique>(path);
+    const res = await apiClient.get<Shop[] | { items: Shop[] }>(endpoint);
+    return Array.isArray(res) ? res : (res as any)?.items || [];
   },
 
   /**
-   * GET /boutique/view/{id}
-   * Voir le détail d'une boutique.
-   * Auth : NON requise
-   *
-   * @param id - Identifiant de la boutique (type non contraint dans l'OpenAPI)
-   *
-   * ⚠️ Schema de réponse = {} dans l'OpenAPI.
+   * Détail d'une boutique publique et de ses produits actifs
+   * GET /api/v1/public/shops/{slug}
    */
-  async view(id: string | number): Promise<Boutique> {
-    return apiClient.get<Boutique>(`/boutique/view/${id}`);
+  async getBySlug(slug: string): Promise<Shop> {
+    return apiClient.get<Shop>(`/public/shops/${encodeURIComponent(slug)}`);
   },
 
   /**
-   * POST /boutique/create
-   * Créer une nouvelle boutique pour le marchand connecté.
-   * Auth : OUI (Bearer Token)
-   *
-   * Champs obligatoires : X, Y, adresse, name
-   * Champs optionnels   : description (default: "Pas de description")
+   * Consulter une boutique par son slug ou son ID
    */
-  async create(data: BoutiqueCreationRequest): Promise<unknown> {
-    const body: Record<string, unknown> = {
-      X: data.X,
-      Y: data.Y,
-      adresse: data.adresse,
-      name: data.name,
-    };
-    if (data.description !== undefined) body.description = data.description;
-    return apiClient.postAuth<unknown>("/boutique/create", body);
-  },
-
-  /**
-   * PATCH /boutique/{id}
-   * Modifier une boutique existante.
-   * Auth : OUI (Bearer Token)
-   *
-   * @param id - ID de la boutique (string ou UUID)
-   *
-   * ⚠️ adresse ne peut PAS être modifiée (absent de QueryShopUpdate).
-   * Tous les champs du body sont optionnels.
-   */
-  async modify(id: string, data: BoutiqueUpdateRequest): Promise<unknown> {
-    const body: Record<string, unknown> = {};
-    if (data.X !== undefined) body.X = data.X;
-    if (data.Y !== undefined) body.Y = data.Y;
-    if (data.description !== undefined) body.description = data.description;
-    if (data.name !== undefined) body.name = data.name;
-    return apiClient.patchAuth<unknown>(`/boutique/${id}`, body);
-  },
-
-  /**
-   * PUT /boutique/upload/photo
-   * Uploader ou remplacer des photos de boutique.
-   * Auth : OUI (Bearer Token)
-   * Content-Type : multipart/form-data
-   *
-   * @param params.id      - ID de la boutique (query param obligatoire)
-   * @param params.indexs  - Indices des photos à remplacer (query param optionnel)
-   * @param images         - Liste de fichiers images (au moins 1)
-   *
-   * ⚠️ Format des fichiers acceptés : NON DÉFINI dans l'OpenAPI.
-   * ⚠️ Comportement sans indexs : NON DOCUMENTÉ dans l'OpenAPI.
-   */
-  async uploadPhotos(
-    params: BoutiquePhotoUploadParams,
-    images: File[]
-  ): Promise<unknown> {
-    // Construire les query params
-    const searchParams = new URLSearchParams({ id: params.id });
-    if (params.indexs && params.indexs.length > 0) {
-      params.indexs.forEach((i) => searchParams.append("indexs", String(i)));
+  async view(slugOrId: string | number): Promise<Shop> {
+    const identifier = String(slugOrId);
+    try {
+      return await this.getBySlug(identifier);
+    } catch {
+      // Si la recherche directe échoue (par exemple si c'est un UUID), chercher dans la liste
+      const shops = await this.list({ limit: 50 });
+      const found = shops.find((s) => s.id === identifier || s.slug === identifier);
+      if (found) {
+        return found;
+      }
+      throw new Error("Boutique introuvable");
     }
+  },
 
-    const formData = new FormData();
-    images.forEach((img) => formData.append("images", img));
-
-    return apiClient.putMultipartAuth<unknown>(
-      `/boutique/upload/photo?${searchParams.toString()}`,
-      formData
-    );
+  /**
+   * Alias de suppression pour compatibilité (redirigé vers merchant/shops archive)
+   */
+  async delete(shopId: string): Promise<unknown> {
+    return apiClient.postAuth<unknown>(`/merchant/shops/${encodeURIComponent(shopId)}/archive`);
   },
 };

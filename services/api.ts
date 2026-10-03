@@ -1,21 +1,29 @@
 /**
  * services/api.ts
  *
- * Client HTTP de base pour l'API AXIUMarket.
- * Base URL : process.env.NEXT_PUBLIC_API_URL
- * Auth : OAuth2 Bearer Token stocké en localStorage
- *
- * Gestion des erreurs basée sur le format HTTPValidationError confirmé dans l'OpenAPI.
+ * Client HTTP centralisé pour le backend AXIUMarket API (FastAPI V1).
+ * Gère :
+ *  - Le préfixe /api/v1
+ *  - Le proxy local (/api-proxy) côté navigateur pour éviter tout blocage CORS
+ *  - L'injection automatique du token JWT Bearer
+ *  - Le parsing normalisé des erreurs backend ({ success: false, error, code, field_errors })
+ *  - Les formats JSON, form-urlencoded et multipart/form-data
  */
 
-import type { ApiError, HTTPValidationError } from "@/types/api.types";
+import type { ApiErrorResponse } from "@/types/api.types";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Configuration
+// Configuration Base URL
 // ─────────────────────────────────────────────────────────────────────────────
 
+const TARGET_API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://axium-market-api.onrender.com";
+
+// En environnement navigateur, passer par /api-proxy pour contourner les limitations CORS
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "https://axium-market-api.onrender.com";
+  typeof window !== "undefined"
+    ? "/api-proxy"
+    : TARGET_API_URL;
 
 const TOKEN_KEY = "axium_access_token";
 
@@ -43,49 +51,141 @@ export const tokenStorage = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export class ApiRequestError extends Error {
+  public readonly code?: string;
+  public readonly fieldErrors?: Record<string, string[]>;
+
   constructor(
     public readonly status: number,
-    public readonly body: ApiError | HTTPValidationError | unknown,
+    public readonly body: unknown,
     message?: string
   ) {
-    super(message ?? `API Error ${status}`);
+    const parsed = ApiRequestError.parseErrorDetails(status, body);
+    super(message || parsed.message);
     this.name = "ApiRequestError";
+    this.code = parsed.code;
+    this.fieldErrors = parsed.fieldErrors;
   }
 
-  /** Retourne true si l'erreur est une erreur de validation (422) */
-  isValidationError(): this is ApiRequestError & {
-    body: HTTPValidationError;
-  } {
-    return this.status === 422;
+  private static parseErrorDetails(
+    status: number,
+    body: unknown
+  ): { message: string; code?: string; fieldErrors?: Record<string, string[]> } {
+    if (!body || typeof body !== "object") {
+      return { message: `Erreur ${status} du serveur` };
+    }
+
+    const b = body as Record<string, any>;
+
+    // 1. Format unifié AXIUMarket V1 : { success: false, error: "...", code: "...", field_errors: { ... } }
+    if (b.error && typeof b.error === "string") {
+      return {
+        message: b.error,
+        code: b.code,
+        fieldErrors: b.field_errors,
+      };
+    }
+
+    // 2. Format FastAPI standard : { detail: string | array }
+    if (typeof b.detail === "string") {
+      return { message: b.detail, code: b.code };
+    }
+
+    if (Array.isArray(b.detail)) {
+      const fieldErrors: Record<string, string[]> = {};
+      const messages: string[] = [];
+
+      b.detail.forEach((err: any) => {
+        if (typeof err === "string") {
+          messages.push(err);
+        } else if (err && typeof err === "object") {
+          const loc = Array.isArray(err.loc) ? err.loc.slice(1).join(".") : "champ";
+          const msg = err.msg || "Donnée invalide";
+          messages.push(loc ? `${loc}: ${msg}` : msg);
+          if (loc) {
+            fieldErrors[loc] = fieldErrors[loc] || [];
+            fieldErrors[loc].push(msg);
+          }
+        }
+      });
+
+      return {
+        message: messages.join(", ") || "Erreur de validation des données.",
+        code: "VALIDATION_ERROR",
+        fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+      };
+    }
+
+    return {
+      message: b.message || `Erreur ${status} du serveur`,
+      code: b.code,
+    };
   }
 
-  /** Retourne true si l'erreur est une erreur d'authentification (401) */
   isUnauthorized(): boolean {
     return this.status === 401;
+  }
+
+  isForbidden(): boolean {
+    return this.status === 403;
+  }
+
+  isNotFound(): boolean {
+    return this.status === 404;
+  }
+
+  isValidationError(): boolean {
+    return this.status === 422 || this.code === "VALIDATION_ERROR";
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Types internes
+// Normalisation de l'URL avec /api/v1
+// ─────────────────────────────────────────────────────────────────────────────
+
+function buildUrl(path: string): string {
+  // S'assurer que le path commence par /api/v1
+  let normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (!normalizedPath.startsWith("/api/v1")) {
+    normalizedPath = `/api/v1${normalizedPath}`;
+  }
+  return `${API_BASE_URL}${normalizedPath}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Requêtes HTTP internes
 // ─────────────────────────────────────────────────────────────────────────────
 
 type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 interface RequestOptions {
-  /** Si true, ajoute le header Authorization: Bearer <token> */
   auth?: boolean;
-  /** Si true, la réponse est retournée sans parser le JSON */
-  rawResponse?: boolean;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Fonction core : request JSON
-// ─────────────────────────────────────────────────────────────────────────────
+async function handleResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    let errorBody: unknown;
+    try {
+      errorBody = await response.json();
+    } catch {
+      errorBody = { error: response.statusText, status: response.status };
+    }
+    throw new ApiRequestError(response.status, errorBody);
+  }
 
-async function request<T>(
+  const text = await response.text();
+  if (!text) return {} as T;
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return text as unknown as T;
+  }
+}
+
+async function requestJson<T>(
   method: HttpMethod,
   path: string,
-  body?: Record<string, unknown> | null,
+  body?: unknown,
   options: RequestOptions = {}
 ): Promise<T> {
   const headers: Record<string, string> = {
@@ -99,73 +199,17 @@ async function request<T>(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildUrl(path), {
     method,
     headers,
-    body: body != null ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  if (!response.ok) {
-    let errorBody: unknown;
-    try {
-      errorBody = await response.json();
-    } catch {
-      errorBody = { detail: response.statusText };
-    }
-    throw new ApiRequestError(response.status, errorBody);
-  }
-
-  if (options.rawResponse) {
-    return response as unknown as T;
-  }
-
-  // Certains endpoints retournent un corps vide
-  const text = await response.text();
-  if (!text) return {} as T;
-
-  return JSON.parse(text) as T;
+  return handleResponse<T>(response);
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Fonction core : request form-urlencoded (utilisée pour /user/login)
-// ─────────────────────────────────────────────────────────────────────────────
-
-async function requestForm<T>(
-  method: HttpMethod,
-  path: string,
-  formData: Record<string, string>
-): Promise<T> {
-  const body = new URLSearchParams(formData).toString();
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body,
-  });
-
-  if (!response.ok) {
-    let errorBody: unknown;
-    try {
-      errorBody = await response.json();
-    } catch {
-      errorBody = { detail: response.statusText };
-    }
-    throw new ApiRequestError(response.status, errorBody);
-  }
-
-  const text = await response.text();
-  if (!text) return {} as T;
-  return JSON.parse(text) as T;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Fonction core : request multipart/form-data (upload fichiers)
-// ─────────────────────────────────────────────────────────────────────────────
 
 async function requestMultipart<T>(
-  method: HttpMethod,
+  method: "POST" | "PUT" | "PATCH",
   path: string,
   formData: FormData,
   options: RequestOptions = {}
@@ -179,31 +223,17 @@ async function requestMultipart<T>(
     }
   }
 
-  // Ne pas définir Content-Type : le navigateur le définit automatiquement
-  // avec le boundary pour multipart/form-data
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildUrl(path), {
     method,
     headers,
     body: formData,
   });
 
-  if (!response.ok) {
-    let errorBody: unknown;
-    try {
-      errorBody = await response.json();
-    } catch {
-      errorBody = { detail: response.statusText };
-    }
-    throw new ApiRequestError(response.status, errorBody);
-  }
-
-  const text = await response.text();
-  if (!text) return {} as T;
-  return JSON.parse(text) as T;
+  return handleResponse<T>(response);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Export de l'API client
+// Export apiClient
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const apiClient = {
@@ -211,55 +241,75 @@ export const apiClient = {
    * GET sans authentification
    */
   get<T>(path: string): Promise<T> {
-    return request<T>("GET", path, null, { auth: false });
+    return requestJson<T>("GET", path, undefined, { auth: false });
   },
 
   /**
-   * GET avec authentification
+   * GET avec authentification Bearer
    */
   getAuth<T>(path: string): Promise<T> {
-    return request<T>("GET", path, null, { auth: true });
+    return requestJson<T>("GET", path, undefined, { auth: true });
   },
 
   /**
-   * POST sans authentification (JSON)
+   * POST public sans authentification
    */
-  post<T>(path: string, body: Record<string, unknown>): Promise<T> {
-    return request<T>("POST", path, body, { auth: false });
+  post<T>(path: string, body?: unknown): Promise<T> {
+    return requestJson<T>("POST", path, body, { auth: false });
   },
 
   /**
-   * POST avec authentification (JSON)
+   * POST authentifié
    */
-  postAuth<T>(path: string, body: Record<string, unknown>): Promise<T> {
-    return request<T>("POST", path, body, { auth: true });
+  postAuth<T>(path: string, body?: unknown): Promise<T> {
+    return requestJson<T>("POST", path, body, { auth: true });
   },
 
   /**
-   * POST sans body + authentification (pour /user/me)
+   * PUT authentifié
    */
-  postAuthNoBody<T>(path: string): Promise<T> {
-    return request<T>("POST", path, null, { auth: true });
+  putAuth<T>(path: string, body?: unknown): Promise<T> {
+    return requestJson<T>("PUT", path, body, { auth: true });
   },
 
   /**
-   * POST form-urlencoded sans authentification (pour /user/login)
+   * PATCH authentifié
    */
-  postForm<T>(path: string, formData: Record<string, string>): Promise<T> {
-    return requestForm<T>("POST", path, formData);
+  patchAuth<T>(path: string, body?: unknown): Promise<T> {
+    return requestJson<T>("PATCH", path, body, { auth: true });
   },
 
   /**
-   * PATCH avec authentification (JSON)
+   * DELETE authentifié
    */
-  patchAuth<T>(path: string, body: Record<string, unknown>): Promise<T> {
-    return request<T>("PATCH", path, body, { auth: true });
+  deleteAuth<T>(path: string): Promise<T> {
+    return requestJson<T>("DELETE", path, undefined, { auth: true });
   },
 
   /**
-   * PUT multipart avec authentification (upload fichiers)
+   * Upload multipart/form-data POST
+   */
+  postMultipartAuth<T>(path: string, formData: FormData): Promise<T> {
+    return requestMultipart<T>("POST", path, formData, { auth: true });
+  },
+
+  /**
+   * Upload multipart/form-data PUT
    */
   putMultipartAuth<T>(path: string, formData: FormData): Promise<T> {
     return requestMultipart<T>("PUT", path, formData, { auth: true });
+  },
+
+  /**
+   * Ping de santé de l'API (/api/v1/health)
+   */
+  async ping(): Promise<{ ok: boolean; latencyMs: number; data?: unknown }> {
+    const start = Date.now();
+    try {
+      const data = await requestJson<unknown>("GET", "/health", undefined, { auth: false });
+      return { ok: true, latencyMs: Date.now() - start, data };
+    } catch {
+      return { ok: false, latencyMs: Date.now() - start };
+    }
   },
 };

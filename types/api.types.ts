@@ -1,25 +1,45 @@
 /**
  * types/api.types.ts
  *
- * Types TypeScript dérivés UNIQUEMENT des schemas OpenAPI confirmés.
- * Source : https://axium-market-api.onrender.com/openapi.json
- *
- * RÈGLE : Aucun champ deviné. Aucun type inventé.
- * Les schemas de réponse étant {} dans l'OpenAPI, les types de réponse
- * sont déclarés avec les champs discover-at-runtime (préfixés d'un commentaire).
+ * Types TypeScript canoniques pour le backend AXIUMarket API (FastAPI V1).
+ * Aligné strictement sur les modèles SQLAlchemy, schemas Pydantic et routes FastAPI.
  */
 
 // ─────────────────────────────────────────────────────────────────────────────
+// ENUMS & TYPES DE BASE
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type UserRole = "USER" | "SUPER_ADMIN";
+
+export type ShopStatus =
+  | "PENDING_APPROVAL"
+  | "ACTIVE"
+  | "REJECTED"
+  | "PAUSED"
+  | "SUSPENDED"
+  | "BLOCKED"
+  | "EXPIRED"
+  | "ARCHIVED";
+
+export type ProductStatus =
+  | "DRAFT"
+  | "ACTIVE"
+  | "OUT_OF_STOCK"
+  | "ARCHIVED";
+
+export type Currency = "CDF" | "USD";
+
+export type MediaFolder = "products" | "shops" | "avatars" | "uploads";
+
+export type MediaProvider = "local" | "s3" | "cloudinary" | "imagekit";
+
+// ─────────────────────────────────────────────────────────────────────────────
 // ERREURS API
-// Source : HTTPValidationError + ValidationError schemas
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface ValidationError {
-  /** Localisation du champ en erreur, ex: ["body", "username"] */
   loc: Array<string | number>;
-  /** Message d'erreur humain */
   msg: string;
-  /** Type d'erreur machine */
   type: string;
 }
 
@@ -27,248 +47,408 @@ export interface HTTPValidationError {
   detail: ValidationError[];
 }
 
-/** Erreur générique retournée par l'API (format non garanti pour les non-422) */
-export interface ApiError {
-  detail: string | ValidationError[];
+export interface ApiErrorResponse {
+  success: boolean;
+  error?: string;
+  code?: string;
+  field_errors?: Record<string, string[]>;
+  detail?: string | ValidationError[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AUTHENTIFICATION
-// Source : OAuth2PasswordBearer flow + Body_log_in_user_login_post
+// UTILISATEUR & AUTH
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Body de la requête POST /user/login (application/x-www-form-urlencoded) */
+export interface User {
+  id: string; // UUID
+  username: string;
+  display_name: string;
+  avatar_url?: string | null;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+  merchant_profile?: MerchantProfile | null;
+  favorites?: Favorite[];
+}
+
+export interface UserProfileResponse extends User {
+  merchant_profile?: MerchantProfile | null;
+  favorites?: Favorite[];
+}
+
 export interface LoginRequest {
   username: string;
   password: string;
-  grant_type?: string | null;
-  scope?: string;
-  client_id?: string | null;
-  client_secret?: string | null;
 }
 
-/**
- * Réponse de POST /user/login
- * ⚠️ Schema de réponse = {} dans l'OpenAPI.
- * Structure supposée OAuth2 standard, NON CONFIRMÉE dans l'OpenAPI.
- */
 export interface LoginResponse {
   access_token: string;
   token_type: string;
+  expires_in: number;
+  user_id: string;
+  role: UserRole;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// USER
-// Source : QueryUserCreation, QueryUserUpdate
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Body de POST /user/register */
-export interface UserCreationRequest {
-  username: string;
-  /** writeOnly — jamais retourné dans les réponses */
-  password: string;
+export interface UserRegisterRequest {
+  username: string; // 3-50 chars
+  display_name: string; // 2-100 chars
+  password: string; // 6-128 chars
 }
 
-/** Body de PATCH /user/modify */
 export interface UserUpdateRequest {
-  username?: string | null;
-  /** writeOnly — jamais retourné dans les réponses */
-  password?: string | null;
+  display_name?: string;
+  username?: string;
+  avatar_url?: string;
 }
 
-/** Body de PUT /user/upload/photo (multipart/form-data) */
-export interface UserPhotoUploadRequest {
-  /** 1 seul fichier image */
-  image: File;
-}
-
-/**
- * Réponse de POST /user/me — Profil utilisateur
- * ⚠️ Schema de réponse = {} dans l'OpenAPI.
- * Champs probables mais NON CONFIRMÉS.
- */
-export interface UserProfile {
-  // Champs NON CONFIRMÉS dans l'OpenAPI — à découvrir en testant l'API
-  [key: string]: unknown;
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MARCHAND
-// Source : QueryMerchantCreation, QueryMerchantUpdate
+// PROFIL MARCHAND
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Body de POST /marchand/register */
-export interface MarchandCreationRequest {
-  /** Contact marchand (WhatsApp / téléphone — format libre, string non contraint) */
-  contact: string;
-  /** Biographie du marchand */
-  bio?: string; // default: "Pas encore de bio"
-}
-
-/** Body de PATCH /marchand/modify */
-export interface MarchandUpdateRequest {
-  contact?: string | null;
+export interface MerchantProfile {
+  id: string; // UUID
+  user_id: string;
+  whatsapp_number: string;
+  whatsapp_url?: string;
   bio?: string | null;
+  is_verified: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at?: string;
 }
 
-/**
- * Réponse de GET /marchand/list ou GET /marchand/view/{id}
- * ⚠️ Schema de réponse = {} dans l'OpenAPI.
- * Seuls contact et bio sont confirmés comme champs du marchand.
- */
-export interface Marchand {
-  // Champs NON CONFIRMÉS dans l'OpenAPI — à découvrir en testant l'API
-  contact: string;
-  bio: string;
-  [key: string]: unknown;
+export interface MerchantProfileUpsertRequest {
+  whatsapp_number: string;
+  bio?: string;
 }
 
-/** Réponse paginée de GET /marchand/list */
-export interface PaginatedMarchand {
-  // Structure de pagination NON CONFIRMÉE dans l'OpenAPI
-  [key: string]: unknown;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// BOUTIQUE
-// Source : QueryShopCreation, QueryShopUpdate
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Body de POST /boutique/create */
-export interface BoutiqueCreationRequest {
-  /** Coordonnée géographique (axe X — longitude ou latitude, ordre non précisé) */
-  X: number;
-  /** Coordonnée géographique (axe Y — latitude ou longitude, ordre non précisé) */
-  Y: number;
-  /** Adresse textuelle */
-  adresse: string;
-  /** Nom de la boutique */
-  name: string;
-  /** Description de la boutique */
-  description?: string; // default: "Pas de description"
-}
-
-/**
- * Body de PATCH /boutique/{id}
- * ⚠️ adresse est ABSENT de QueryShopUpdate — l'adresse textuelle ne peut pas être modifiée.
- */
-export interface BoutiqueUpdateRequest {
-  X?: number | null;
-  Y?: number | null;
-  description?: string | null;
-  name?: string | null;
-}
-
-/** Query params de PUT /boutique/upload/photo */
-export interface BoutiquePhotoUploadParams {
-  /** ID de la boutique (string ou UUID) */
+export interface PublicMerchant {
   id: string;
-  /** Indices des photos à remplacer (optionnel) */
-  indexs?: number[] | null;
+  user_id: string;
+  display_name: string;
+  username: string;
+  avatar_url?: string | null;
+  whatsapp_number: string;
+  whatsapp_url?: string;
+  bio?: string | null;
+  is_verified: boolean;
+  created_at: string;
+  shops_count?: number;
+  active_products_count?: number;
+  shops?: Shop[];
 }
 
-/** Body de PUT /boutique/upload/photo (multipart/form-data) */
-export interface BoutiquePhotoUploadRequest {
-  /** Plusieurs fichiers possibles */
-  images: File[];
+export interface MerchantStats {
+  shops_count: number;
+  active_products_count: number;
+  draft_products_count: number;
+  total_views: number;
 }
 
-/**
- * Réponse de GET /boutique/list ou GET /boutique/view/{id}
- * ⚠️ Schema de réponse = {} dans l'OpenAPI.
- * Seuls les champs de création sont confirmés.
- */
-export interface Boutique {
-  X: number;
-  Y: number;
-  adresse: string;
+// ─────────────────────────────────────────────────────────────────────────────
+// BOUTIQUE (SHOP)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface Shop {
+  id: string; // UUID
+  merchant_id: string;
   name: string;
-  description: string;
-  // Champs NON CONFIRMÉS dans l'OpenAPI — à découvrir en testant l'API
-  [key: string]: unknown;
-}
-
-/** Réponse paginée de GET /boutique/list */
-export interface PaginatedBoutique {
-  // Structure de pagination NON CONFIRMÉE dans l'OpenAPI
-  [key: string]: unknown;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PRODUIT
-// Source : QueryProductCreation, QueryProductUpdate
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Body de POST /produit/create */
-export interface ProduitCreationRequest {
-  /** ID de la boutique parente (string ou UUID) */
-  shop_id: string;
-  /** Catégorie du produit (string libre — aucune enum définie dans l'OpenAPI) */
-  categorie: string;
-  /** Nom de l'article */
-  article: string;
-  /** Prix (entier — devise NON DÉFINIE dans l'OpenAPI) */
-  prix: number;
-  /** Description du produit */
-  description: string;
-}
-
-/**
- * Body de PATCH /produit/{id}
- * ⚠️ shop_id est ABSENT de QueryProductUpdate — un produit ne peut pas être
- * déplacé vers une autre boutique via cet endpoint.
- */
-export interface ProduitUpdateRequest {
-  categorie?: string | null;
-  article?: string | null;
-  prix?: number | null;
+  slug: string;
   description?: string | null;
+  logo_url?: string | null;
+  cover_image_url?: string | null;
+  status: ShopStatus;
+  approved_at?: string | null;
+  expires_at?: string | null;
+  activity_months?: number;
+  rejection_reason?: string | null;
+  moderated_at?: string | null;
+  moderated_by?: string | null;
+  is_featured: boolean;
+  whatsapp_url?: string;
+  created_at: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+  products?: Product[];
 }
 
-/** Query params de PUT /produit/upload/photo */
-export interface ProduitPhotoUploadParams {
-  /** ID du produit (string ou UUID) */
+export interface ShopCreateRequest {
+  name: string;
+  slug?: string;
+  description?: string;
+  logo_url?: string;
+  cover_image_url?: string;
+}
+
+export interface ShopUpdateRequest {
+  name?: string;
+  description?: string;
+  logo_url?: string;
+  cover_image_url?: string;
+  status?: "ACTIVE" | "PAUSED";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CATÉGORIE
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface Category {
   id: string;
-  /** Indices des photos à remplacer (optionnel) */
-  indexs?: number[] | null;
+  name: string;
+  slug: string;
+  description?: string | null;
+  is_active: boolean;
+  parent_id?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  subcategories?: Category[];
+  children?: Category[];
 }
 
-/** Body de PUT /produit/upload/photo (multipart/form-data) */
-export interface ProduitPhotoUploadRequest {
-  /** Plusieurs fichiers possibles */
-  images: File[];
+// ─────────────────────────────────────────────────────────────────────────────
+// PRODUIT & IMAGES
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ProductImage {
+  id: string;
+  product_id?: string;
+  file_id?: string;
+  imagekit_file_id?: string; // legacy support
+  url: string;
+  file_path?: string;
+  file_name?: string;
+  width?: number;
+  height?: number;
+  alt_text?: string | null;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
-/**
- * Réponse de GET /produit/list ou GET /produit/view/{id}
- * ⚠️ Schema de réponse = {} dans l'OpenAPI.
- * Seuls les champs de création sont confirmés.
- */
-export interface Produit {
+export interface Product {
+  id: string;
   shop_id: string;
-  categorie: string;
-  article: string;
-  prix: number;
-  description: string;
-  // Champs NON CONFIRMÉS dans l'OpenAPI — à découvrir en testant l'API
-  [key: string]: unknown;
+  shop_name?: string;
+  shop_slug?: string;
+  category_id?: string;
+  category_name?: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  price: number;
+  currency: Currency;
+  stock_quantity: number;
+  status: ProductStatus;
+  is_blocked: boolean;
+  blocked_reason?: string | null;
+  blocked_at?: string | null;
+  is_featured: boolean;
+  view_count: number;
+  images: ProductImage[];
+  whatsapp_url?: string;
+  favorites_count?: number;
+  is_favorited?: boolean;
+  created_at: string;
+  updated_at?: string;
+  deleted_at?: string | null;
 }
 
-/** Réponse paginée de GET /produit/list */
-export interface PaginatedProduit {
-  // Structure de pagination NON CONFIRMÉE dans l'OpenAPI
-  [key: string]: unknown;
+export interface ProductCreateRequest {
+  shop_id: string;
+  category_id?: string;
+  name: string;
+  slug?: string;
+  description?: string;
+  price: number;
+  currency: Currency;
+  stock_quantity: number;
+  status: "DRAFT" | "ACTIVE";
+}
+
+export interface ProductUpdateRequest {
+  category_id?: string;
+  name?: string;
+  slug?: string;
+  description?: string;
+  price?: number;
+  currency?: Currency;
+  stock_quantity?: number;
+  status?: ProductStatus;
+}
+
+export interface ProductImageAddPayload {
+  url: string;
+  file_id?: string;
+  imagekit_file_id?: string;
+  file_name?: string;
+  width?: number;
+  height?: number;
+  alt_text?: string | null;
+  sort_order?: number;
+}
+
+export type ProductImageAttachRequest = ProductImageAddPayload;
+
+export interface ShopImageAttachRequest {
+  role: "logo" | "cover";
+  url: string;
+  file_id?: string;
+}
+
+export interface UploadedMedia {
+  fileId: string;
+  url: string;
+  fileName?: string;
+  filePath?: string;
+  width?: number;
+  height?: number;
+  provider: "imagekit" | "cloudinary" | "s3" | "local";
+}
+
+export type UploadStatus =
+  | "idle"
+  | "validating"
+  | "uploading"
+  | "uploaded"
+  | "saving"
+  | "completed"
+  | "error"
+  | "cancelled";
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FAVORIS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface Favorite {
+  id: string;
+  user_id: string;
+  product_id: string;
+  product?: Product;
+  created_at: string;
+}
+
+export interface FavoriteToggleResponse {
+  product_id: string;
+  is_favorited: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PAGINATION
-// Source : query params page/size communs aux endpoints list
+// RECHERCHE GLOBALE
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Paramètres de pagination communs aux endpoints list */
-export interface PaginationParams {
-  /** Numéro de page (min: 1, default: 1) */
+export interface GlobalSearchResponse {
+  success: boolean;
+  query: string;
+  shops: Shop[];
+  products: Product[];
+  merchants: PublicMerchant[];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FILTRES DE REQUÊTES PUBLIQUES
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface PublicProductFilters {
   page?: number;
-  /** Taille de page (min: 1, max: 20, default: 5) */
-  size?: number;
+  limit?: number;
+  category?: string;
+  shop?: string;
+  q?: string;
+  in_stock?: boolean;
+  featured?: boolean;
+  sort?: "newest" | "oldest" | "price_asc" | "price_desc" | "popular";
 }
+
+export interface PublicShopFilters {
+  page?: number;
+  limit?: number;
+  q?: string;
+  featured?: boolean;
+  sort?: "newest" | "popular";
+}
+
+export interface PublicMerchantFilters {
+  page?: number;
+  limit?: number;
+  q?: string;
+  is_verified?: boolean;
+  sort?: "newest" | "popular" | "name";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADMINISTRATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface AdminApproveShopRequest {
+  duration_months: number; // 1 à 12
+}
+
+export interface AdminRejectShopRequest {
+  rejection_reason: string;
+}
+
+export interface AdminRenewShopRequest {
+  additional_months: number; // 1 à 12
+}
+
+export interface AdminBlockProductRequest {
+  blocked_reason: string;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MÉDIAS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface MediaProvidersResponse {
+  default_provider: MediaProvider;
+  providers: MediaProvider[];
+}
+
+export interface PresignedUploadRequest {
+  provider: MediaProvider;
+  filename: string;
+  content_type: string;
+  folder: MediaFolder;
+}
+
+export interface PresignedUploadResponse {
+  upload_url: string;
+  fields?: Record<string, string>;
+  file_url: string;
+  file_id: string;
+}
+
+export interface ImageKitAuthResponse {
+  token: string;
+  expire: number;
+  signature: string;
+  publicKey: string;
+  upload_url: string;
+}
+
+export interface CloudinaryAuthResponse {
+  upload_url: string;
+  api_key: string;
+  cloud_name: string;
+  timestamp: number;
+  signature: string;
+  folder: string;
+}
+
+// Alias de rétrocompatibilité pour fluidifier la migration des composants existants
+export type Produit = Product;
+export type Boutique = Shop;
+export type Marchand = PublicMerchant;
+export type UserProfile = User;
+export type PaginatedProduit = Product[];
+export type PaginatedBoutique = Shop[];
+export type PaginatedMarchand = PublicMerchant[];
+export type PaginationParams = { page?: number; size?: number; limit?: number };

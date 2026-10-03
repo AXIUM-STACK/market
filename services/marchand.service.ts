@@ -1,89 +1,65 @@
 /**
  * services/marchand.service.ts
  *
- * Service pour les endpoints du tag "marchand".
- * Routes couvertes (source OpenAPI) :
- *   GET    /marchand/list        — Lister les marchands (paginé)
- *   GET    /marchand/view/{id}   — Voir un marchand
- *   POST   /marchand/register    — Créer un profil marchand (auth)
- *   PATCH  /marchand/modify      — Modifier le profil marchand (auth)
- *
- * ⚠️ Pas d'upload photo marchand dans l'OpenAPI.
- * ⚠️ Pas de DELETE marchand dans l'OpenAPI.
+ * Service pour les marchands publics (/api/v1/public/merchants).
  */
 
 import { apiClient } from "@/services/api";
 import type {
-  Marchand,
-  MarchandCreationRequest,
-  MarchandUpdateRequest,
-  PaginatedMarchand,
-  PaginationParams,
+  MerchantProfileUpsertRequest,
+  PublicMerchant,
+  PublicMerchantFilters,
 } from "@/types/api.types";
 
 export const marchandService = {
   /**
-   * GET /marchand/list
-   * Lister les marchands avec pagination.
-   * Auth : NON requise
-   *
-   * @param params - page (min:1, default:1), size (min:1, max:20, default:5)
-   *
-   * ⚠️ Schema de réponse = {} dans l'OpenAPI.
-   * Aucun filtre de recherche disponible (seulement pagination).
+   * Liste paginée des marchands publics
+   * GET /api/v1/public/merchants
    */
-  async list(params: PaginationParams = {}): Promise<PaginatedMarchand> {
+  async list(filters: PublicMerchantFilters = {}): Promise<PublicMerchant[]> {
     const searchParams = new URLSearchParams();
-    if (params.page !== undefined) searchParams.set("page", String(params.page));
-    if (params.size !== undefined) searchParams.set("size", String(params.size));
+
+    if (filters.page !== undefined) searchParams.set("page", String(filters.page));
+    const limit = filters.limit ?? (filters as any).size ?? 20;
+    searchParams.set("limit", String(limit));
+
+    if (filters.q) searchParams.set("q", filters.q);
+    if (filters.is_verified !== undefined) {
+      searchParams.set("is_verified", String(filters.is_verified));
+    }
+    if (filters.sort) searchParams.set("sort", filters.sort);
 
     const query = searchParams.toString();
-    const path = `/marchand/list${query ? `?${query}` : ""}`;
+    const endpoint = `/public/merchants${query ? `?${query}` : ""}`;
 
-    return apiClient.get<PaginatedMarchand>(path);
+    const res = await apiClient.get<PublicMerchant[] | { items: PublicMerchant[] }>(endpoint);
+    return Array.isArray(res) ? res : (res as any)?.items || [];
   },
 
   /**
-   * GET /marchand/view/{id}
-   * Voir le détail d'un marchand.
-   * Auth : NON requise
-   *
-   * @param id - Identifiant du marchand (type non contraint dans l'OpenAPI)
-   *
-   * ⚠️ Schema de réponse = {} dans l'OpenAPI.
+   * Détail d'un marchand public par son ID ou @username
+   * GET /api/v1/public/merchants/{merchant_id}
    */
-  async view(id: string | number): Promise<Marchand> {
-    return apiClient.get<Marchand>(`/marchand/view/${id}`);
+  async view(merchantIdOrUsername: string | number): Promise<PublicMerchant> {
+    const cleanId = String(merchantIdOrUsername).replace(/^@/, "");
+    return apiClient.get<PublicMerchant>(`/public/merchants/${encodeURIComponent(cleanId)}`);
   },
 
   /**
-   * POST /marchand/register
-   * Créer un profil marchand pour l'utilisateur connecté.
-   * Auth : OUI (Bearer Token)
-   *
-   * Champs obligatoires : contact
-   * Champs optionnels   : bio (default: "Pas encore de bio")
+   * Création ou mise à jour du profil marchand (appel /merchant/profile)
    */
-  async register(data: MarchandCreationRequest): Promise<unknown> {
-    const body: Record<string, unknown> = {
-      contact: data.contact,
-    };
-    if (data.bio !== undefined) body.bio = data.bio;
-    return apiClient.postAuth<unknown>("/marchand/register", body);
+  async register(data: { contact?: string; whatsapp_number?: string; bio?: string }): Promise<unknown> {
+    const whatsapp = data.whatsapp_number || data.contact || "";
+    return apiClient.putAuth<unknown>("/merchant/profile", {
+      whatsapp_number: whatsapp,
+      bio: data.bio,
+    });
   },
 
   /**
-   * PATCH /marchand/modify
-   * Modifier le profil marchand de l'utilisateur connecté.
-   * Auth : OUI (Bearer Token)
-   *
-   * ⚠️ Pas d'ID marchand dans le body : cible le marchand de l'user connecté.
-   * Tous les champs sont optionnels.
+   * Modification du profil marchand
    */
-  async modify(data: MarchandUpdateRequest): Promise<unknown> {
-    const body: Record<string, unknown> = {};
-    if (data.contact !== undefined) body.contact = data.contact;
-    if (data.bio !== undefined) body.bio = data.bio;
-    return apiClient.patchAuth<unknown>("/marchand/modify", body);
+  async modify(data: { contact?: string; whatsapp_number?: string; bio?: string }): Promise<unknown> {
+    return this.register(data);
   },
 };

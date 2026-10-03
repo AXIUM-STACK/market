@@ -1,132 +1,115 @@
 /**
  * services/produit.service.ts
  *
- * Service pour les endpoints du tag "produit".
- * Routes couvertes (source OpenAPI) :
- *   GET    /produit/list           — Lister les produits (paginé)
- *   GET    /produit/view/{id}      — Voir un produit
- *   POST   /produit/create         — Créer un produit (auth)
- *   PATCH  /produit/{id}           — Modifier un produit (auth)
- *   PUT    /produit/upload/photo   — Upload photo(s) de produit (auth, multipart)
- *
- * ⚠️ Pas de DELETE produit dans l'OpenAPI.
- * ⚠️ shop_id ne peut pas être modifié (absent de QueryProductUpdate).
- * ⚠️ Pas de filtre par catégorie, prix, ou boutique dans l'OpenAPI.
+ * Service pour les produits publics, catégories et recherche (/api/v1/public/products, /api/v1/categories, /api/v1/public/search).
  */
 
 import { apiClient } from "@/services/api";
 import type {
-  PaginatedProduit,
-  PaginationParams,
-  Produit,
-  ProduitCreationRequest,
-  ProduitPhotoUploadParams,
-  ProduitUpdateRequest,
+  Category,
+  GlobalSearchResponse,
+  Product,
+  PublicProductFilters,
 } from "@/types/api.types";
 
 export const produitService = {
   /**
-   * GET /produit/list
-   * Lister les produits avec pagination.
-   * Auth : NON requise
-   *
-   * @param params - page (min:1, default:1), size (min:1, max:20, default:5)
-   *
-   * ⚠️ Schema de réponse = {} dans l'OpenAPI.
-   * ⚠️ Aucun filtre disponible (pas de filtre par catégorie, prix, boutique...).
+   * Liste paginée et filtrée des produits publics
+   * GET /api/v1/public/products
    */
-  async list(params: PaginationParams = {}): Promise<PaginatedProduit> {
+  async list(filters: PublicProductFilters = {}): Promise<Product[]> {
     const searchParams = new URLSearchParams();
-    if (params.page !== undefined) searchParams.set("page", String(params.page));
-    if (params.size !== undefined) searchParams.set("size", String(params.size));
+
+    if (filters.page !== undefined) searchParams.set("page", String(filters.page));
+    const limit = filters.limit ?? (filters as any).size ?? 20;
+    searchParams.set("limit", String(limit));
+
+    if (filters.category) searchParams.set("category", filters.category);
+    if (filters.shop) searchParams.set("shop", filters.shop);
+    if (filters.q) searchParams.set("q", filters.q);
+    if (filters.in_stock !== undefined) searchParams.set("in_stock", String(filters.in_stock));
+    if (filters.featured !== undefined) searchParams.set("featured", String(filters.featured));
+    if (filters.sort) searchParams.set("sort", filters.sort);
 
     const query = searchParams.toString();
-    const path = `/produit/list${query ? `?${query}` : ""}`;
+    const endpoint = `/public/products${query ? `?${query}` : ""}`;
 
-    return apiClient.get<PaginatedProduit>(path);
+    const res = await apiClient.get<Product[] | { items: Product[] }>(endpoint);
+    return Array.isArray(res) ? res : (res as any)?.items || [];
   },
 
   /**
-   * GET /produit/view/{id}
-   * Voir le détail d'un produit.
-   * Auth : NON requise
-   *
-   * @param id - Identifiant du produit (type non contraint dans l'OpenAPI)
-   *
-   * ⚠️ Schema de réponse = {} dans l'OpenAPI.
+   * Détail d'un produit public par shop_slug et product_slug
+   * GET /api/v1/public/products/{shop_slug}/{product_slug}
    */
-  async view(id: string | number): Promise<Produit> {
-    return apiClient.get<Produit>(`/produit/view/${id}`);
+  async getBySlug(shopSlug: string, productSlug: string): Promise<Product> {
+    return apiClient.get<Product>(`/public/products/${encodeURIComponent(shopSlug)}/${encodeURIComponent(productSlug)}`);
   },
 
   /**
-   * POST /produit/create
-   * Créer un nouveau produit dans une boutique.
-   * Auth : OUI (Bearer Token)
-   *
-   * Champs obligatoires : shop_id, categorie, article, prix, description
-   *
-   * ⚠️ categorie est un string libre (pas d'enum dans l'OpenAPI).
-   * ⚠️ prix est un entier (la devise n'est pas définie dans l'OpenAPI).
+   * Récupération d'un produit par ID ou slugs.
+   * Gère le fallback si un ID ou shopSlug/productSlug est passé.
    */
-  async create(data: ProduitCreationRequest): Promise<unknown> {
-    return apiClient.postAuth<unknown>("/produit/create", {
-      shop_id: data.shop_id,
-      categorie: data.categorie,
-      article: data.article,
-      prix: data.prix,
-      description: data.description,
-    });
-  },
-
-  /**
-   * PATCH /produit/{id}
-   * Modifier un produit existant.
-   * Auth : OUI (Bearer Token)
-   *
-   * @param id - ID du produit (string dans l'OpenAPI)
-   *
-   * ⚠️ shop_id ne peut PAS être modifié (absent de QueryProductUpdate).
-   * Tous les champs du body sont optionnels.
-   */
-  async modify(id: string, data: ProduitUpdateRequest): Promise<unknown> {
-    const body: Record<string, unknown> = {};
-    if (data.categorie !== undefined) body.categorie = data.categorie;
-    if (data.article !== undefined) body.article = data.article;
-    if (data.prix !== undefined) body.prix = data.prix;
-    if (data.description !== undefined) body.description = data.description;
-    return apiClient.patchAuth<unknown>(`/produit/${id}`, body);
-  },
-
-  /**
-   * PUT /produit/upload/photo
-   * Uploader ou remplacer des photos de produit.
-   * Auth : OUI (Bearer Token)
-   * Content-Type : multipart/form-data
-   *
-   * @param params.id      - ID du produit (query param obligatoire, string ou UUID)
-   * @param params.indexs  - Indices des photos à remplacer (query param optionnel)
-   * @param images         - Liste de fichiers images (au moins 1)
-   *
-   * ⚠️ Format des fichiers acceptés : NON DÉFINI dans l'OpenAPI.
-   * ⚠️ Comportement sans indexs : NON DOCUMENTÉ dans l'OpenAPI.
-   */
-  async uploadPhotos(
-    params: ProduitPhotoUploadParams,
-    images: File[]
-  ): Promise<unknown> {
-    // Construire les query params
-    const searchParams = new URLSearchParams({ id: params.id });
-    if (params.indexs && params.indexs.length > 0) {
-      params.indexs.forEach((i) => searchParams.append("indexs", String(i)));
+  async view(idOrSlug: string, optionalProductSlug?: string): Promise<Product> {
+    if (optionalProductSlug) {
+      return this.getBySlug(idOrSlug, optionalProductSlug);
     }
 
-    const formData = new FormData();
-    images.forEach((img) => formData.append("images", img));
+    // Si on a un format "shopSlug/productSlug" dans la chaîne
+    if (idOrSlug.includes("/")) {
+      const [shop, prod] = idOrSlug.split("/");
+      return this.getBySlug(shop, prod);
+    }
 
-    return apiClient.putMultipartAuth<unknown>(
-      `/produit/upload/photo?${searchParams.toString()}`,
-      formData
-    );
+    // Sinon, essayer de trouver dans la liste publique par ID ou slug
+    try {
+      const results = await this.list({ q: idOrSlug, limit: 1 });
+      const found = results.find((p) => p.id === idOrSlug || p.slug === idOrSlug);
+      if (found) return found;
+    } catch {
+      // Ignorer et tenter le fetch direct
+    }
+
+    return apiClient.get<Product>(`/public/products/${encodeURIComponent(idOrSlug)}`);
+  },
+
+  /**
+   * Incrémentation atomique du compteur de vues d'un produit
+   * POST /api/v1/public/products/{id}/view
+   */
+  async incrementView(productId: string): Promise<{ success: boolean; view_count?: number }> {
+    try {
+      return await apiClient.post<{ success: boolean; view_count?: number }>(
+        `/public/products/${encodeURIComponent(productId)}/view`
+      );
+    } catch {
+      // Échoue silencieusement si rate limit atteint
+      return { success: false };
+    }
+  },
+
+  /**
+   * Liste hiérarchique des catégories de produits
+   * GET /api/v1/categories
+   */
+  async getCategories(): Promise<Category[]> {
+    const res = await apiClient.get<Category[] | { items: Category[] }>("/categories");
+    return Array.isArray(res) ? res : (res as any)?.items || [];
+  },
+
+  /**
+   * Recherche globale simultanée (produits, boutiques, marchands)
+   * GET /api/v1/public/search
+   */
+  async search(query: string, limit: number = 20): Promise<GlobalSearchResponse> {
+    const params = new URLSearchParams({ q: query, limit: String(limit) });
+    return apiClient.get<GlobalSearchResponse>(`/public/search?${params.toString()}`);
+  },
+
+  /**
+   * Alias de suppression pour compatibilité (redirigé vers merchant/products archive)
+   */
+  async delete(id: string): Promise<unknown> {
+    return apiClient.postAuth<unknown>(`/merchant/products/${encodeURIComponent(id)}/archive`);
   },
 };

@@ -1,54 +1,40 @@
 /**
  * services/user.service.ts
  *
- * Service pour les endpoints du tag "user".
- * Routes couvertes (source OpenAPI) :
- *   POST   /user/register      — Créer un compte
- *   POST   /user/login         — Se connecter (form-urlencoded)
- *   POST   /user/me            — Profil utilisateur courant (auth)
- *   PATCH  /user/modify        — Modifier le compte (auth)
- *   PUT    /user/upload/photo  — Upload photo de profil (auth, multipart)
+ * Service pour la gestion des utilisateurs et de l'authentification (/api/v1/users).
  */
 
 import { apiClient, tokenStorage } from "@/services/api";
 import type {
+  ChangePasswordRequest,
   LoginRequest,
   LoginResponse,
-  UserCreationRequest,
-  UserProfile,
+  User,
+  UserProfileResponse,
+  UserRegisterRequest,
   UserUpdateRequest,
 } from "@/types/api.types";
 
 export const userService = {
   /**
-   * POST /user/register
-   * Créer un nouveau compte utilisateur.
-   * Auth : NON requise
+   * Enregistre un nouvel utilisateur sur la plateforme
+   * POST /api/v1/users/register
    */
-  async register(data: UserCreationRequest): Promise<unknown> {
-    return apiClient.post<unknown>("/user/register", {
-      username: data.username,
-      password: data.password,
-    });
+  async register(data: UserRegisterRequest): Promise<User> {
+    return apiClient.post<User>("/users/register", data);
   },
 
   /**
-   * POST /user/login
-   * Se connecter et récupérer le token OAuth2.
-   * Auth : NON requise
-   * Content-Type : application/x-www-form-urlencoded
-   *
-   * ⚠️ Le schéma de réponse est {} dans l'OpenAPI.
-   * On suppose la structure OAuth2 standard { access_token, token_type }.
-   * Le token est automatiquement stocké dans localStorage si présent.
+   * Connexion utilisateur
+   * POST /api/v1/users/login
+   * Stocke automatiquement le token dans localStorage
    */
-  async login(credentials: Pick<LoginRequest, "username" | "password">): Promise<LoginResponse> {
-    const response = await apiClient.postForm<LoginResponse>("/user/login", {
+  async login(credentials: LoginRequest): Promise<LoginResponse> {
+    const response = await apiClient.post<LoginResponse>("/users/login", {
       username: credentials.username,
       password: credentials.password,
     });
 
-    // Stocker le token si présent dans la réponse
     if (response?.access_token) {
       tokenStorage.set(response.access_token);
     }
@@ -57,52 +43,98 @@ export const userService = {
   },
 
   /**
-   * POST /user/me
-   * Récupérer le profil de l'utilisateur connecté.
-   * Auth : OUI (Bearer Token)
-   *
-   * ⚠️ Le schéma de réponse est {} dans l'OpenAPI.
+   * Récupère le profil de l'utilisateur connecté avec son profil marchand et ses favoris
+   * GET /api/v1/users/me
    */
-  async getProfile(): Promise<UserProfile> {
-    return apiClient.postAuthNoBody<UserProfile>("/user/me");
+  async getMe(): Promise<UserProfileResponse> {
+    return apiClient.getAuth<UserProfileResponse>("/users/me");
   },
 
   /**
-   * PATCH /user/modify
-   * Modifier le compte utilisateur courant.
-   * Auth : OUI (Bearer Token)
+   * Alias getProfile pour rétrocompatibilité
    */
-  async modify(data: UserUpdateRequest): Promise<unknown> {
-    const body: Record<string, unknown> = {};
-    if (data.username !== undefined) body.username = data.username;
-    if (data.password !== undefined) body.password = data.password;
-    return apiClient.patchAuth<unknown>("/user/modify", body);
+  async getProfile(): Promise<UserProfileResponse> {
+    return this.getMe();
   },
 
   /**
-   * PUT /user/upload/photo
-   * Upload une photo de profil (1 seul fichier).
-   * Auth : OUI (Bearer Token)
-   * Content-Type : multipart/form-data
+   * Met à jour les informations du profil utilisateur
+   * PATCH /api/v1/users/me
    */
-  async uploadPhoto(image: File): Promise<unknown> {
-    const formData = new FormData();
-    formData.append("image", image);
-    return apiClient.putMultipartAuth<unknown>("/user/upload/photo", formData);
+  async updateMe(data: UserUpdateRequest): Promise<User> {
+    return apiClient.patchAuth<User>("/users/me", data);
   },
 
   /**
-   * Déconnexion locale.
-   * ⚠️ Pas de POST /user/logout dans l'OpenAPI.
-   * On supprime simplement le token du localStorage.
+   * Alias modify pour rétrocompatibilité
+   */
+  async modify(data: UserUpdateRequest): Promise<User> {
+    return this.updateMe(data);
+  },
+
+  /**
+   * Upload ou mise à jour de l'avatar utilisateur (multipart/form-data ou JSON URL)
+   * POST /api/v1/users/me/avatar
+   */
+  async uploadAvatar(fileOrPayload: File | { avatar_url: string }): Promise<{ avatar_url: string }> {
+    if (fileOrPayload instanceof File) {
+      const formData = new FormData();
+      formData.append("file", fileOrPayload);
+      formData.append("provider", "imagekit");
+      return apiClient.postMultipartAuth<{ avatar_url: string }>("/users/me/avatar", formData);
+    } else {
+      return apiClient.postAuth<{ avatar_url: string }>("/users/me/avatar", fileOrPayload);
+    }
+  },
+
+  /**
+   * Alias uploadPhoto pour rétrocompatibilité
+   */
+  async uploadPhoto(file: File): Promise<{ avatar_url: string }> {
+    return this.uploadAvatar(file);
+  },
+
+  /**
+   * Modifie le mot de passe de l'utilisateur connecté
+   * PUT /api/v1/users/me/password
+   */
+  async changePassword(data: ChangePasswordRequest): Promise<{ success: boolean; message?: string }> {
+    return apiClient.putAuth<{ success: boolean; message?: string }>("/users/me/password", data);
+  },
+
+  /**
+   * Archive / supprime logiquement le compte utilisateur
+   * POST /api/v1/users/me/archive
+   */
+  async archiveAccount(): Promise<unknown> {
+    const res = await apiClient.postAuth<unknown>("/users/me/archive");
+    tokenStorage.remove();
+    return res;
+  },
+
+  /**
+   * Alias deleteAccount pour rétrocompatibilité
+   */
+  async deleteAccount(): Promise<unknown> {
+    return this.archiveAccount();
+  },
+
+  /**
+   * Déconnexion locale
    */
   logout(): void {
     tokenStorage.remove();
   },
 
   /**
-   * Retourne true si un token est présent en localStorage.
-   * ⚠️ Ne valide pas le token côté serveur.
+   * Demande de récupération de compte
+   */
+  async recoverAccount(data: { username?: string; contact?: string }): Promise<unknown> {
+    return apiClient.post<unknown>("/users/recover", data);
+  },
+
+  /**
+   * Indique si un token existe localement
    */
   isAuthenticated(): boolean {
     return tokenStorage.get() !== null;

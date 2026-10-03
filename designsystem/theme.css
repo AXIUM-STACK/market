@@ -1,0 +1,153 @@
+/**
+ * designsystem/theme.css
+ *
+ * Variables CSS officielles AXIUM MARKET
+ * Harmonisées d'après la charte graphique :
+ * - #E19F00 (Ambre Solaire / Jaune Flèche Axium)
+ * - #432323 (Terre d'Ombre / Chocolat Profond Axium)
+ * - #E8FFFE (Cyan Glacier Très Pâle / Surfaces Fraîches)
+ */
+
+:root {
+  /* ── COULEURS PRIMAIRES CHARTE ───────────────────────────────────── */
+  --axium-primary: #E19F00;
+  --axium-primary-hover: #C28300;
+  --axium-primary-active: #996400;
+  --axium-primary-light: #FEF0BF;
+  --axium-primary-subtle: #FFF9E6;
+  --axium-primary-content: #432323;
+
+  /* ── COULEURS SOMBRES DE MARQUE ──────────────────────────────────── */
+  --axium-brand-dark: #432323;
+  --axium-brand-dark-hover: #291313;
+  --axium-brand-dark-light: #5A3333;
+  --axium-brand-dark-subtle: #FAF6F6;
+  --axium-brand-dark-content: #FFFFFF;
+
+  /* ── COULEURS GLACIER (FONDS & SURFACES LUMINEUSES) ───────────────── */
+  --axium-glacier: #E8FFFE;
+  --axium-glacier-border: #CFF7F5;
+  --axium-glacier-hover: #D4FBF9;
+  --axium-glacier-content: #432323;
+
+  /* ── SURFACES & ENCRE ────────────────────────────────────────────── */
+  --axium-surface: #FFFFFF;
+  --axium-surface-muted: #F8FDFA;
+  --axium-border: rgba(67, 35, 35, 0.12);
+  --axium-border-light: rgba(67, 35, 35, 0.06);
+  --axium-text: #432323;
+  --axium-text-muted: rgba(67, 35, 35, 0.70);
+  --axium-text-subtle: rgba(67, 35, 35, 0.45);
+
+  /* ── STATUTS FONCTIONNELS ────────────────────────────────────────── */
+  --axium-success: #10B981;
+  --axium-success-content: #FFFFFF;
+  --axium-warning: #F59E0B;
+  --axium-warning-content: #FFFFFF;
+  --axium-error: #EF4444;
+  --axium-error-content: #FFFFFF;
+  --axium-info: #0D9488;
+  --axium-info-content: #FFFFFF;
+
+  /* ── WHATSAPP SOFT ───────────────────────────────────────────────── */
+  --axium-whatsapp-bg: rgba(16, 185, 129, 0.10);
+  --axium-whatsapp-border: rgba(16, 185, 129, 0.25);
+  --axium-whatsapp-text: #047857;
+  --axium-whatsapp-hover-bg: #059669;
+  --axium-whatsapp-hover-text: #FFFFFF;
+
+  /* ── TYPOGRAPHIES CHARTE ─────────────────────────────────────────── */
+  --font-altone: "Altone Trial", "Altone", var(--font-montserrat), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-century-gothic: "Century Gothic", "Questrial", "Montserrat", system-ui, sans-serif;
+
+  /* ── RAYONS ET OMBRES ────────────────────────────────────────────── */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  --shadow-sm: 0 1px 2px 0 rgba(67, 35, 35, 0.05);
+  --shadow-md: 0 4px 12px -2px rgba(67, 35, 35, 0.08);
+  --shadow-lg: 0 12px 24px -4px rgba(67, 35, 35, 0.10);
+  --shadow-primary: 0 8px 20px -4px rgba(225, 159, 0, 0.35);
+}
+
+/* ── CONFIGURATION DAISYUI / TAILWIND AXIUMARKET ───────────────────── */
+[data-theme="axiumarket"] {
+  color-scheme: light;
+  
+  /* Primaire : Ambre Doré #E19F00 */
+  --color-primary: #E19F00;
+  --color-primary-content: #432323;
+
+  /* Secondaire : Brun Chocolat #432323 */
+  --color-secondary: #432323;
+  --color-secondary-content: #FFFFFF;
+
+  /* Accent : Ambre Doré */
+  --color-accent: #E19F00;
+  --color-accent-content: #432323;
+
+  /* Neutre : Terre d'Ombre */
+  --color-neutral: #432323;
+  --color-neutral-content: #FFFFFF;
+
+  /* Surfaces & Arrière-plans : Glacier #E8FFFE & Blanc pur */
+  --color-base-100: #FFFFFF;
+  --color-base-200: #E8FFFE;
+  --color-base-300: #CEF4F2;
+  --color-base-content: #432323;
+
+  /* Statuts fonctionnels */
+  --color-info: #0D9488;
+  --color-info-content: #FFFFFF;
+  --color-success: #10B981;
+  --color-success-content: #FFFFFF;
+  --color-warning: #E19F00;
+  --color-warning-content: #432323;
+  --color-error: #EF4444;
+  --color-error-content: #FFFFFF;
+
+  /* Rayons */
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+}
+
+[data-theme="axiumarket-dark"] {
+  color-scheme: dark;
+
+  /* Primaire Ambre */
+  --color-primary: #F8BF2A;
+  --color-primary-content: #291313;
+
+  /* Secondaire Chocolat */
+  --color-secondary: #5A3333;
+  --color-secondary-content: #FFFFFF;
+
+  /* Accent Ambre */
+  --color-accent: #F8BF2A;
+  --color-accent-content: #291313;
+
+  /* Neutre */
+  --color-neutral: #1F1010;
+  --color-neutral-content: #F5ECEC;
+
+  /* Surfaces sombres */
+  --color-base-100: #1C0F0F;
+  --color-base-200: #291313;
+  --color-base-300: #3D1E1E;
+  --color-base-content: #FAF6F6;
+
+  /* Statuts */
+  --color-info: #14B8A6;
+  --color-info-content: #042F2E;
+  --color-success: #34D399;
+  --color-success-content: #064E3B;
+  --color-warning: #FBBF24;
+  --color-warning-content: #451A03;
+  --color-error: #F87171;
+  --color-error-content: #450A0A;
+}

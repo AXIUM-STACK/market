@@ -1,26 +1,138 @@
 @import "tailwindcss";
+@plugin "daisyui";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ─────────────────────────────────────────────────────────────────
+   Thème Officiel AXIUM Market — Identité Graphique Certifiée
+   - Primaire : Jaune Ocre / Ambre Solaire (#E19F00)
+   - Chocolat de Marque / Texte : Terre d'Ombre (#432323)
+   - Surfaces & Fraîcheur : Cyan Glacier Givré (#E8FFFE)
+   ───────────────────────────────────────────────────────────────── */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  [data-theme="axiumarket"] {
+    color-scheme: light;
+    /* Primaire : Ambre Solaire #E19F00 (flèche du logo) */
+    --color-primary: #E19F00;
+    --color-primary-content: #432323;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    /* Secondaire : Brun Chocolat Profond #432323 (lettres axium) */
+    --color-secondary: #432323;
+    --color-secondary-content: #FFFFFF;
+
+    /* Accent : Ambre Doré */
+    --color-accent: #E19F00;
+    --color-accent-content: #432323;
+
+    /* Neutre : Terre d'Ombre */
+    --color-neutral: #432323;
+    --color-neutral-content: #FFFFFF;
+
+    /* Surfaces : Blanc pur & Bleu Glacier Givré #E8FFFE */
+    --color-base-100: #FFFFFF;
+    --color-base-200: #E8FFFE;
+    --color-base-300: #CEF4F2;
+    --color-base-content: #432323;
+
+    /* Statuts fonctionnels */
+    --color-info: #0D9488;
+    --color-info-content: #FFFFFF;
+    --color-success: #10B981;
+    --color-success-content: #FFFFFF;
+    --color-warning: #E19F00;
+    --color-warning-content: #432323;
+    --color-error: #EF4444;
+    --color-error-content: #FFFFFF;
+
+    /* Rayons & profondeur */
+    --radius-selector: 0.75rem;
+    --radius-field: 0.75rem;
+    --radius-box: 1rem;
+    --border: 1px;
+    --depth: 1;
+    --noise: 0;
+  }
+
+  [data-theme="axiumarket-dark"] {
+    color-scheme: dark;
+    --color-primary: #F8BF2A;
+    --color-primary-content: #291313;
+    --color-secondary: #5A3333;
+    --color-secondary-content: #FFFFFF;
+    --color-accent: #F8BF2A;
+    --color-accent-content: #291313;
+    --color-neutral: #1C0F0F;
+    --color-neutral-content: #FAF6F6;
+    --color-base-100: #1C0F0F;
+    --color-base-200: #291313;
+    --color-base-300: #3D1E1E;
+    --color-base-content: #FAF6F6;
+    --color-info: #14B8A6;
+    --color-info-content: #042F2E;
+    --color-success: #34D399;
+    --color-success-content: #064E3B;
+    --color-warning: #FBBF24;
+    --color-warning-content: #451A03;
+    --color-error: #F87171;
+    --color-error-content: #450A0A;
+    --radius-selector: 0.75rem;
+    --radius-field: 0.75rem;
+    --radius-box: 1rem;
+    --border: 1px;
+    --depth: 1;
+    --noise: 0;
   }
 }
 
+/* ─────────────────────────────────────────────────────────────────
+   Styles globaux & typographiques
+   ───────────────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+:root {
+  --font-altone: "Altone Trial", "Altone", var(--font-montserrat), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-century-gothic: "Century Gothic", "Questrial", "Montserrat", system-ui, sans-serif;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-altone);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: var(--color-base-100);
+  color: var(--color-base-content);
+}
+
+/* Chiffres, prix et métriques en Century Gothic (selon planche 03) */
+.font-numbers,
+.tabular-nums {
+  font-family: var(--font-century-gothic);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barre de défilement discrète et élégante */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--color-base-content) 15%, transparent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--color-base-content) 25%, transparent);
 }
