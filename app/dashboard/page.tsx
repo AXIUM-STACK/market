@@ -43,7 +43,7 @@ import { Button, Input, LoadingSpinner } from "@/components/ui";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { isAuthenticated, logout, refreshUser } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, logout, refreshUser } = useAuth();
 
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [stats, setStats] = useState<MerchantStats | null>(null);
@@ -115,12 +115,13 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     if (!isAuthenticated) {
       router.push("/auth/login");
       return;
     }
     loadData();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, authLoading]);
 
   const handleLogout = () => {
     logout();

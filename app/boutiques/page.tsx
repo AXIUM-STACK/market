@@ -24,7 +24,16 @@ export default function BoutiquesPage() {
         q: searchQuery.trim() || undefined,
         sort: sortBy,
       });
-      setBoutiques(data);
+      const unique = (data || []).filter(
+        (shop, idx, arr) =>
+          idx ===
+          arr.findIndex(
+            (s) =>
+              s.id === shop.id ||
+              s.name?.trim().toLowerCase() === shop.name?.trim().toLowerCase()
+          )
+      );
+      setBoutiques(unique);
     } catch {
       setError("Impossible de charger les boutiques. Veuillez vérifier votre connexion.");
     } finally {

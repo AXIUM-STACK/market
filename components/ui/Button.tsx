@@ -44,10 +44,12 @@ export function Button({
   const sizeClass = size !== "md" ? `btn-${size}` : "";
   const widthClass = fullWidth ? "w-full" : "";
 
+  const isDisabled = Boolean(disabled || isLoading);
+
   return (
     <button
       className={`btn btn-${variant} ${sizeClass} ${widthClass} ${className}`.trim()}
-      disabled={disabled ?? isLoading}
+      disabled={isDisabled}
       aria-busy={isLoading}
       {...props}
     >

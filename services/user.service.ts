@@ -4,7 +4,7 @@
  * Service pour la gestion des utilisateurs et de l'authentification (/api/v1/users).
  */
 
-import { apiClient, tokenStorage } from "@/services/api";
+import { apiClient, tokenStorage, userStorage } from "@/services/api";
 import type {
   ChangePasswordRequest,
   LoginRequest,
@@ -37,6 +37,15 @@ export const userService = {
 
     if (response?.access_token) {
       tokenStorage.set(response.access_token);
+      if (response.role || response.user_id) {
+        const existing = userStorage.get() || {};
+        userStorage.set({
+          ...existing,
+          id: response.user_id || existing.id,
+          role: response.role || existing.role,
+          username: credentials.username,
+        });
+      }
     }
 
     return response;
@@ -124,6 +133,7 @@ export const userService = {
    */
   logout(): void {
     tokenStorage.remove();
+    userStorage.remove();
   },
 
   /**

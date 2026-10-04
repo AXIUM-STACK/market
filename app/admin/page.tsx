@@ -78,7 +78,13 @@ export default function AdminDashboardPage() {
         produitService.list({ limit: 50 }),
       ]);
 
-      if (pending.status === "fulfilled") setPendingShops(pending.value);
+      if (pending.status === "fulfilled") {
+        const rawPending = pending.value || [];
+        const uniquePending = rawPending.filter((shop, idx, arr) =>
+          idx === arr.findIndex((s) => s.id === shop.id || (s.name?.trim().toLowerCase() === shop.name?.trim().toLowerCase() && s.merchant_id === shop.merchant_id))
+        );
+        setPendingShops(uniquePending);
+      }
       if (shopsRes.status === "fulfilled") setAllShops(shopsRes.value);
       if (prodsRes.status === "fulfilled") setAllProducts(prodsRes.value);
     } catch (err: any) {
@@ -116,6 +122,20 @@ export default function AdminDashboardPage() {
     setActionLoadingId(`approve-${approveModalShop.id}`);
     try {
       await adminService.approveShop(approveModalShop.id, approveDurationMonths);
+
+      // Nettoyer automatiquement les clones/doublons créés par clics multiples
+      const duplicates = pendingShops.filter(
+        (s) =>
+          s.id !== approveModalShop.id &&
+          s.name?.trim().toLowerCase() === approveModalShop.name?.trim().toLowerCase() &&
+          s.merchant_id === approveModalShop.merchant_id
+      );
+      if (duplicates.length > 0) {
+        await Promise.allSettled(
+          duplicates.map((d) => adminService.rejectShop(d.id, "Doublon de boutique automatique"))
+        );
+      }
+
       showToast("success", `La boutique "${approveModalShop.name}" a été approuvée avec succès.`);
       setApproveModalShop(null);
       await loadAdminData();
@@ -132,6 +152,20 @@ export default function AdminDashboardPage() {
     setActionLoadingId(`reject-${rejectModalShop.id}`);
     try {
       await adminService.rejectShop(rejectModalShop.id, rejectionReason.trim());
+
+      // Rejeter également les doublons associés
+      const duplicates = pendingShops.filter(
+        (s) =>
+          s.id !== rejectModalShop.id &&
+          s.name?.trim().toLowerCase() === rejectModalShop.name?.trim().toLowerCase() &&
+          s.merchant_id === rejectModalShop.merchant_id
+      );
+      if (duplicates.length > 0) {
+        await Promise.allSettled(
+          duplicates.map((d) => adminService.rejectShop(d.id, rejectionReason.trim()))
+        );
+      }
+
       showToast("success", `La boutique "${rejectModalShop.name}" a été rejetée.`);
       setRejectModalShop(null);
       setRejectionReason("");

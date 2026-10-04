@@ -20,7 +20,7 @@ import { produitService } from "@/services/produit.service";
 import { mediaUploader } from "@/lib/media/uploader";
 import { mediaApi } from "@/lib/api/media";
 import { ProductImageUploader } from "@/components/products/ProductImageUploader";
-import { type Category, type Currency, type Shop } from "@/types/api.types";
+import { type Category, type Currency, type Product, type Shop } from "@/types/api.types";
 import { Input, Button, LoadingSpinner } from "@/components/ui";
 
 export default function CreateProduitPage() {
@@ -28,6 +28,7 @@ export default function CreateProduitPage() {
 
   const [ownedShops, setOwnedShops] = useState<Shop[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [existingProducts, setExistingProducts] = useState<Product[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
 
   // Formulaire Produit
@@ -52,13 +53,15 @@ export default function CreateProduitPage() {
     const fetchInitialData = async () => {
       setLoadingInitial(true);
       try {
-        const [shopsData, catsData] = await Promise.all([
+        const [shopsData, catsData, prodsData] = await Promise.all([
           merchantService.listShops().catch(() => []),
           produitService.getCategories().catch(() => []),
+          produitService.list({ limit: 100 }).catch(() => []),
         ]);
 
         setOwnedShops(shopsData);
         setCategories(catsData);
+        setExistingProducts(prodsData);
 
         if (shopsData.length > 0) {
           setShopId(shopsData[0].id);
@@ -89,13 +92,27 @@ export default function CreateProduitPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || success) return;
+
     if (!shopId) {
       setError("Veuillez sélectionner une boutique pour cet article.");
       return;
     }
 
-    if (!name.trim() || !price) {
+    const trimmedName = name.trim();
+    if (!trimmedName || !price) {
       setError("Le nom de l'article et son prix sont obligatoires.");
+      return;
+    }
+
+    // Vérification anti-doublon dans la boutique
+    const isDuplicate = existingProducts.some(
+      (p) =>
+        p.name?.trim().toLowerCase() === trimmedName.toLowerCase() &&
+        p.shop_id === shopId
+    );
+    if (isDuplicate) {
+      setError(`Un article nommé "${trimmedName}" existe déjà dans cette boutique. Veuillez choisir un autre nom.`);
       return;
     }
 
@@ -115,7 +132,7 @@ export default function CreateProduitPage() {
       const product = await merchantService.createProduct({
         shop_id: shopId,
         category_id: categoryId || undefined,
-        name: name.trim(),
+        name: trimmedName,
         slug: slug.trim() || undefined,
         price: numericPrice,
         currency,
@@ -378,11 +395,11 @@ export default function CreateProduitPage() {
             type="submit"
             variant="primary"
             isLoading={submitting}
-            disabled={success}
+            disabled={submitting || success}
             fullWidth
             className="rounded-xl font-bold py-3 mt-4"
           >
-            Publier l&apos;article
+            {submitting ? "Publication en cours..." : "Publier l'article"}
           </Button>
         </form>
       </div>

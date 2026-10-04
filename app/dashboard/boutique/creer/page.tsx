@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,11 +14,13 @@ import {
   Camera,
 } from "lucide-react";
 import { merchantService } from "@/services/merchant.service";
+import { boutiqueService } from "@/services/boutique.service";
 import { mediaUploader } from "@/lib/media/uploader";
 import { mediaApi } from "@/lib/api/media";
 import { ShopLogoUploader } from "@/components/shops/ShopLogoUploader";
 import { ShopCoverUploader } from "@/components/shops/ShopCoverUploader";
 import { Input, Button } from "@/components/ui";
+import type { Shop } from "@/types/api.types";
 
 export default function CreateBoutiquePage() {
   const router = useRouter();
@@ -30,9 +32,27 @@ export default function CreateBoutiquePage() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
 
+  const [existingShops, setExistingShops] = useState<Shop[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    const fetchExisting = async () => {
+      try {
+        const [mShops, pShops] = await Promise.allSettled([
+          merchantService.listShops(),
+          boutiqueService.list({ limit: 100 }),
+        ]);
+        const listM = mShops.status === "fulfilled" ? mShops.value : [];
+        const listP = pShops.status === "fulfilled" ? pShops.value : [];
+        setExistingShops([...listM, ...listP]);
+      } catch (err) {
+        console.warn("Erreur chargement boutiques:", err);
+      }
+    };
+    fetchExisting();
+  }, []);
 
   const handleNameChange = (val: string) => {
     setName(val);
@@ -47,8 +67,20 @@ export default function CreateBoutiquePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    if (submitting || success) return;
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
       setError("Le nom de la boutique est obligatoire.");
+      return;
+    }
+
+    // Vérification de doublon de nom de boutique
+    const isDuplicate = existingShops.some(
+      (s) => s.name?.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (isDuplicate) {
+      setError(`Une boutique nommée "${trimmedName}" existe déjà. Veuillez choisir un autre nom.`);
       return;
     }
 
@@ -58,7 +90,7 @@ export default function CreateBoutiquePage() {
     try {
       // 1. Création de la boutique (statut initial PENDING_APPROVAL)
       const shop = await merchantService.createShop({
-        name: name.trim(),
+        name: trimmedName,
         slug: slug.trim() || undefined,
         description: description.trim() || undefined,
       });
@@ -221,11 +253,11 @@ export default function CreateBoutiquePage() {
             type="submit"
             variant="primary"
             isLoading={submitting}
-            disabled={success}
+            disabled={submitting || success}
             fullWidth
             className="rounded-xl font-bold py-3"
           >
-            Créer la boutique
+            {submitting ? "Création en cours..." : "Créer la boutique"}
           </Button>
         </form>
       </div>

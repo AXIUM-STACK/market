@@ -46,6 +46,28 @@ export const tokenStorage = {
   },
 };
 
+const USER_KEY = "axium_user";
+
+export const userStorage = {
+  get<T = any>(): T | null {
+    if (typeof window === "undefined") return null;
+    try {
+      const data = localStorage.getItem(USER_KEY);
+      return data ? JSON.parse(data) : null;
+    } catch {
+      return null;
+    }
+  },
+  set(user: any): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  },
+  remove(): void {
+    if (typeof window === "undefined") return;
+    localStorage.removeItem(USER_KEY);
+  },
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Classe d'erreur API personnalisée
 // ─────────────────────────────────────────────────────────────────────────────

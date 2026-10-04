@@ -66,7 +66,17 @@ function ProductsContent() {
         sort: sortBy,
         in_stock: inStockOnly ? true : undefined,
       });
-      setProduits(data);
+      const unique = (data || []).filter(
+        (prod, idx, arr) =>
+          idx ===
+          arr.findIndex(
+            (p) =>
+              p.id === prod.id ||
+              (p.name?.trim().toLowerCase() === prod.name?.trim().toLowerCase() &&
+                p.shop_id === prod.shop_id)
+          )
+      );
+      setProduits(unique);
     } catch {
       setError("Impossible de charger les produits. Veuillez vérifier votre connexion.");
     } finally {

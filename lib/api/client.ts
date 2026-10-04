@@ -8,5 +8,6 @@
 export {
   apiClient,
   tokenStorage,
+  userStorage,
   ApiRequestError,
 } from "@/services/api";

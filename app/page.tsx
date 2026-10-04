@@ -47,10 +47,31 @@ export default function HomePage() {
       ]);
 
       if (produitsRes.status === "fulfilled") {
-        setProduits(produitsRes.value);
+        const rawProds = produitsRes.value || [];
+        const uniqueProds = rawProds.filter(
+          (prod, idx, arr) =>
+            idx ===
+            arr.findIndex(
+              (p) =>
+                p.id === prod.id ||
+                (p.name?.trim().toLowerCase() === prod.name?.trim().toLowerCase() &&
+                  p.shop_id === prod.shop_id)
+            )
+        );
+        setProduits(uniqueProds);
       }
       if (boutiquesRes.status === "fulfilled") {
-        setBoutiques(boutiquesRes.value);
+        const rawBoutiques = boutiquesRes.value || [];
+        const uniqueBoutiques = rawBoutiques.filter(
+          (b, idx, arr) =>
+            idx ===
+            arr.findIndex(
+              (s) =>
+                s.id === b.id ||
+                s.name?.trim().toLowerCase() === b.name?.trim().toLowerCase()
+            )
+        );
+        setBoutiques(uniqueBoutiques);
       }
       if (marchandsRes.status === "fulfilled") {
         setMarchands(marchandsRes.value);

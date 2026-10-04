@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Lock, User, AlertCircle, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { userStorage } from "@/services/api";
 import { Input, Button } from "@/components/ui";
 
 export default function LoginPage() {
@@ -29,7 +30,13 @@ export default function LoginPage() {
     try {
       await login({ username, password });
       setSuccess(true);
-      router.push("/dashboard");
+      const user = userStorage.get();
+      const roleUpper = (user?.role || "").toUpperCase();
+      if (roleUpper === "SUPER_ADMIN" || roleUpper === "ADMIN" || Boolean((user as any)?.is_superuser)) {
+        router.push("/admin");
+      } else {
+        router.push("/dashboard");
+      }
     } catch (err: any) {
       setError(
         err?.message || "Identifiants incorrects ou problème de connexion au serveur."

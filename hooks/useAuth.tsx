@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { userService } from "@/services/user.service";
-import { tokenStorage, ApiRequestError } from "@/services/api";
+import { tokenStorage, userStorage, ApiRequestError } from "@/services/api";
 import type { LoginRequest, MerchantProfile, UserProfileResponse } from "@/types/api.types";
 
 interface AuthContextType {
@@ -39,8 +39,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!token) {
       setIsAuthenticated(false);
       setUser(null);
+      userStorage.remove();
       setIsLoading(false);
       return;
+    }
+
+    // Récupérer le cache local pour éviter toute perte de session pendant l'appel
+    const cachedUser = userStorage.get<UserProfileResponse>();
+    if (cachedUser) {
+      setUser(cachedUser);
+      setIsAuthenticated(true);
     }
 
     setIsLoading(true);
@@ -50,19 +58,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Récupération directe du profil complet depuis GET /api/v1/users/me
       const userProfile = await userService.getMe();
       setUser(userProfile);
+      userStorage.set(userProfile);
       setIsAuthenticated(true);
     } catch (err) {
       if (err instanceof ApiRequestError && (err.isUnauthorized() || err.status === 401)) {
         tokenStorage.remove();
+        userStorage.remove();
+        setIsAuthenticated(false);
+        setUser(null);
+      } else {
+        // En cas d'erreur de réseau temporaire (502, proxy, Render spinup),
+        // on maintient la session active avec le profil en cache
+        if (cachedUser && tokenStorage.get()) {
+          setUser(cachedUser);
+          setIsAuthenticated(true);
+        } else if (!tokenStorage.get()) {
+          setIsAuthenticated(false);
+          setUser(null);
+        }
       }
-      setIsAuthenticated(false);
-      setUser(null);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    // Restauration immédiate depuis localStorage au montage côté client
+    const token = tokenStorage.get();
+    const cached = userStorage.get<UserProfileResponse>();
+    if (token && cached) {
+      setUser(cached);
+      setIsAuthenticated(true);
+    }
     checkAuth();
   }, [checkAuth]);
 
@@ -86,13 +113,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     userService.logout();
+    tokenStorage.remove();
+    userStorage.remove();
     setIsAuthenticated(false);
     setUser(null);
     setError(null);
   }, []);
 
+  const roleUpper = (user?.role || "").toUpperCase();
   const isMarchand = Boolean(user?.merchant_profile != null);
-  const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const isSuperAdmin =
+    roleUpper === "SUPER_ADMIN" ||
+    roleUpper === "ADMIN" ||
+    Boolean((user as any)?.is_superuser) ||
+    Boolean((user as any)?.is_admin);
   const merchant = user?.merchant_profile || null;
 
   return (
@@ -120,13 +154,19 @@ export function useAuth(): AuthContextType {
   const context = useContext(AuthContext);
   if (!context) {
     const token = typeof window !== "undefined" ? tokenStorage.get() : null;
+    const cached = typeof window !== "undefined" ? userStorage.get<UserProfileResponse>() : null;
+    const roleUpper = (cached?.role || "").toUpperCase();
     return {
       isAuthenticated: Boolean(token),
       isLoading: false,
-      user: null,
-      isMarchand: false,
-      isSuperAdmin: false,
-      merchant: null,
+      user: cached,
+      isMarchand: Boolean(cached?.merchant_profile != null),
+      isSuperAdmin:
+        roleUpper === "SUPER_ADMIN" ||
+        roleUpper === "ADMIN" ||
+        Boolean((cached as any)?.is_superuser) ||
+        Boolean((cached as any)?.is_admin),
+      merchant: cached?.merchant_profile || null,
       error: null,
       login: async () => {},
       logout: () => {},
