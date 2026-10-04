@@ -122,3 +122,5 @@ export function ShareButton({
     </button>
   );
 }
+
+export default ShareButton;

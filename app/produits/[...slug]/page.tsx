@@ -18,10 +18,13 @@ import { boutiqueService } from "@/services/boutique.service";
 import { type Product, type Shop } from "@/types/api.types";
 import { formatPrice, formatDescription, getProductStatusInfo } from "@/utils/format";
 import { ImageGallery } from "@/components/common/ImageGallery";
-import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
-import { FavoriteButton } from "@/components/ui/FavoriteButton";
-import { ShareButton } from "@/components/ui/ShareButton";
-import { LoadingSpinner, ErrorState } from "@/components/ui";
+import {
+  WhatsAppButton,
+  FavoriteButton,
+  ShareButton,
+  LoadingSpinner,
+  ErrorState,
+} from "@/components/ui";
 
 export default function ProductDetailPage() {
   const params = useParams();
