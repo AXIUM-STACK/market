@@ -63,7 +63,7 @@ export function ShopCard({ boutique }: ShopCardProps) {
         </div>
 
         {/* Badges statut & vedette */}
-        <div className="mt-3 flex items-center gap-2">
+        {/* <div className="mt-3 flex items-center gap-2">
           {boutique.status && boutique.status !== "ACTIVE" && (
             <span className={`badge badge-xs text-[10px] font-semibold ${statusInfo.badgeClass}`}>
               {statusInfo.label}
@@ -75,7 +75,7 @@ export function ShopCard({ boutique }: ShopCardProps) {
               Vitrine officielle
             </span>
           )}
-        </div>
+        </div> */}
       </div>
 
       {/* Action WhatsApp & Visite */}

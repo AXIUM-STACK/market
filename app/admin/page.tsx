@@ -26,7 +26,13 @@ import { produitService } from "@/services/produit.service";
 import { apiClient } from "@/services/api";
 import { useAuth } from "@/hooks/useAuth";
 import type { Product, Shop } from "@/types/api.types";
-import { formatPrice, formatDate, getShopStatusInfo, getProductStatusInfo } from "@/utils/format";
+import {
+  formatPrice,
+  formatDate,
+  getShopStatusInfo,
+  getProductStatusInfo,
+  computeShopExpiration,
+} from "@/utils/format";
 import { Button, Input, LoadingSpinner } from "@/components/ui";
 
 export default function AdminDashboardPage() {
@@ -41,6 +47,7 @@ export default function AdminDashboardPage() {
   const [rejectedShops, setRejectedShops] = useState<Shop[]>([]);
   const [allShops, setAllShops] = useState<Shop[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [shopExpirations, setShopExpirations] = useState<Record<string, string>>({});
 
   // Loading states
   const [loading, setLoading] = useState(true);
@@ -102,6 +109,16 @@ export default function AdminDashboardPage() {
       } catch (e) {
         console.error("Erreur de lecture des boutiques rejetées", e);
       }
+
+      // Charger les expirations personnalisées persistées
+      try {
+        const storedExp = typeof window !== "undefined" ? localStorage.getItem("axium_shop_expirations") : null;
+        if (storedExp) {
+          setShopExpirations(JSON.parse(storedExp));
+        }
+      } catch (e) {
+        console.error("Erreur de lecture des dates d'expiration", e);
+      }
     } catch (err: any) {
       showToast("error", err?.message || "Erreur de chargement des données.");
     } finally {
@@ -124,6 +141,16 @@ export default function AdminDashboardPage() {
       const updated = prev.filter((s) => s.id !== shopId);
       try {
         localStorage.setItem("axium_rejected_shops", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const saveShopExpiration = (shopId: string, expiresAt: string) => {
+    setShopExpirations((prev) => {
+      const updated = { ...prev, [shopId]: expiresAt };
+      try {
+        localStorage.setItem("axium_shop_expirations", JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -156,7 +183,16 @@ export default function AdminDashboardPage() {
     if (!approveModalShop) return;
     setActionLoadingId(`approve-${approveModalShop.id}`);
     try {
-      await adminService.approveShop(approveModalShop.id, approveDurationMonths);
+      const approvedRes = await adminService.approveShop(approveModalShop.id, approveDurationMonths);
+
+      // Calculer ou enregistrer la date d'expiration accordée
+      let expIso = approvedRes?.expires_at;
+      if (!expIso) {
+        const d = new Date();
+        d.setMonth(d.getMonth() + approveDurationMonths);
+        expIso = d.toISOString();
+      }
+      saveShopExpiration(approveModalShop.id, expIso);
 
       // Nettoyer automatiquement les clones/doublons créés par clics multiples
       const duplicates = pendingShops.filter(
@@ -257,7 +293,18 @@ export default function AdminDashboardPage() {
     if (!renewModalShop) return;
     setActionLoadingId(`renew-${renewModalShop.id}`);
     try {
-      await adminService.renewShop(renewModalShop.id, renewMonths);
+      const renewedRes = await adminService.renewShop(renewModalShop.id, renewMonths);
+
+      let expIso = renewedRes?.expires_at;
+      if (!expIso) {
+        const currentExp = computeShopExpiration(renewModalShop, shopExpirations);
+        const baseDate = currentExp ? new Date(currentExp) : new Date();
+        const d = isNaN(baseDate.getTime()) ? new Date() : baseDate;
+        d.setMonth(d.getMonth() + renewMonths);
+        expIso = d.toISOString();
+      }
+      saveShopExpiration(renewModalShop.id, expIso);
+
       showToast("success", `Boutique "${renewModalShop.name}" renouvelée pour ${renewMonths} mois.`);
       setRenewModalShop(null);
       await loadAdminData();
@@ -789,8 +836,11 @@ export default function AdminDashboardPage() {
                           {statusInfo.label}
                         </span>
                       </td>
-                      <td className="text-xs text-base-content/70">
-                        {shop.expires_at ? formatDate(shop.expires_at) : "Illimité"}
+                      <td className="text-xs text-base-content/70 whitespace-nowrap">
+                        {(() => {
+                          const expDate = computeShopExpiration(shop, shopExpirations);
+                          return expDate ? formatDate(expDate) : "—";
+                        })()}
                       </td>
                       <td className="text-xs text-base-content/70">
                         {formatDate(shop.created_at)}

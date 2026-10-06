@@ -4,7 +4,7 @@
  * Utilitaires de formatage pour l'affichage des données AXIUMarket.
  */
 
-import type { Currency, ProductStatus, ShopStatus } from "@/types/api.types";
+import type { Currency, ProductStatus, Shop, ShopStatus } from "@/types/api.types";
 
 /**
  * Normalise un prix (reçu sous forme de string ou number décimal)
@@ -83,6 +83,10 @@ export const SHOP_STATUS_CONFIG: Record<
   ACTIVE: {
     label: "Active",
     badgeClass: "badge-success text-success-content whitespace-nowrap inline-flex items-center",
+  },
+  EXPIRING_SOON: {
+    label: "Expire bientôt",
+    badgeClass: "badge-warning text-warning-content whitespace-nowrap inline-flex items-center",
   },
   PAUSED: {
     label: "En pause",
@@ -181,3 +185,44 @@ export function formatDate(isoDate?: string | null): string {
     return isoDate;
   }
 }
+
+/**
+ * Calcule la date d'expiration d'une boutique en fonction des mois accordés.
+ */
+export function computeShopExpiration(
+  shop: Shop,
+  savedExpirations?: Record<string, string>
+): string | null {
+  // 1. Si une date exacte a été enregistrée (ex: lors de l'approbation ou du renouvellement par l'admin)
+  if (savedExpirations && savedExpirations[shop.id]) {
+    return savedExpirations[shop.id];
+  }
+
+  // 2. Si le backend fournit déjà expires_at
+  if (shop.expires_at) {
+    return shop.expires_at;
+  }
+
+  // 3. Les boutiques non approuvées ou rejetées n'ont pas de date d'expiration active
+  if (shop.status === "PENDING_APPROVAL" || shop.status === "REJECTED") {
+    return null;
+  }
+
+  // 4. Calcul de la date d'expiration selon le nombre de mois accordés (par défaut 6 mois)
+  const months = shop.activity_months && shop.activity_months > 0 ? shop.activity_months : 6;
+  const startDateStr = shop.approved_at || shop.created_at;
+  if (!startDateStr) return null;
+
+  try {
+    const d = new Date(startDateStr);
+    if (!isNaN(d.getTime())) {
+      d.setMonth(d.getMonth() + months);
+      return d.toISOString();
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+

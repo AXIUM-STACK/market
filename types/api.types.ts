@@ -14,6 +14,7 @@ export type UserRole = "USER" | "SUPER_ADMIN";
 export type ShopStatus =
   | "PENDING_APPROVAL"
   | "ACTIVE"
+  | "EXPIRING_SOON"
   | "REJECTED"
   | "PAUSED"
   | "SUSPENDED"
