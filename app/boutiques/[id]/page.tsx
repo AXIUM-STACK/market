@@ -137,7 +137,7 @@ export default function BoutiqueDetailPage() {
         {/* En-tête avec Logo superposé */}
         <div className="p-6 sm:p-8 pt-0 relative">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 -mt-12 sm:-mt-16 mb-4">
-            <div className="flex items-end gap-4">
+            <div className="flex items-end gap-2 sm:gap-4">
               <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-base-100 border-4 border-base-100 overflow-hidden shadow-md flex-shrink-0">
                 {boutique.logo_url ? (
                   <img
@@ -153,14 +153,14 @@ export default function BoutiqueDetailPage() {
               </div>
 
               <div className="pb-1">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl sm:text-3xl font-black text-base-content tracking-tight">
+                <div className="flex items-center gap-1">
+                  <h1 className="text-[clamp(1rem,5vw,2rem)] bg-base-200 flex items-center justify-center rounded-2xl px-1 font-black text-base-content tracking-tight">
                     {boutique.name}
                   </h1>
                   {boutique.status === "ACTIVE" && (
                     <span className="badge badge-success badge-sm gap-1">
                       <ShieldCheck className="w-3 h-3" />
-                      Active
+                      <span className="hidden md:block">Active</span>
                     </span>
                   )}
                 </div>
