@@ -28,6 +28,14 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  icons: {
+    icon: [
+      { url: "/logo.jpg" },
+      { url: "/favicon.ico" },
+    ],
+    apple: "/logo.jpg",
+    shortcut: "/logo.jpg",
+  },
 };
 
 import { Navbar, BottomNav, Footer } from "@/components/layout";

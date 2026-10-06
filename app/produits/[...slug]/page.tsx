@@ -233,20 +233,7 @@ export default function ProductDetailPage() {
             </div>
 
             <div className="text-right">
-              <span className="text-xs text-base-content/60 block font-medium">Disponibilité</span>
-              {isAvailable ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {produit.stock_quantity > 0
-                    ? `${produit.stock_quantity} en stock`
-                    : "En stock"}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-error">
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  Rupture temporaire
-                </span>
-              )}
+              <span className="text-xs text-base-content/60 block font-medium">Disponible</span>
             </div>
           </div>
 

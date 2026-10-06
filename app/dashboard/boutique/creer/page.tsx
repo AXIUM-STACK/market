@@ -20,6 +20,7 @@ import { mediaApi } from "@/lib/api/media";
 import { ShopLogoUploader } from "@/components/shops/ShopLogoUploader";
 import { ShopCoverUploader } from "@/components/shops/ShopCoverUploader";
 import { Input, Button } from "@/components/ui";
+import { slugify, sanitizeSlugInput } from "@/utils/format";
 import type { Shop } from "@/types/api.types";
 
 export default function CreateBoutiquePage() {
@@ -27,6 +28,7 @@ export default function CreateBoutiquePage() {
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [isSlugManual, setIsSlugManual] = useState(false);
   const [description, setDescription] = useState("");
 
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -56,13 +58,20 @@ export default function CreateBoutiquePage() {
 
   const handleNameChange = (val: string) => {
     setName(val);
-    const generated = val
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, "")
-      .replace(/[\s_-]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    setSlug(generated);
+    if (!isSlugManual) {
+      setSlug(slugify(val));
+    }
+  };
+
+  const handleSlugChange = (val: string) => {
+    const cleaned = sanitizeSlugInput(val);
+    setSlug(cleaned);
+    if (!cleaned) {
+      setIsSlugManual(false);
+      setSlug(slugify(name));
+    } else {
+      setIsSlugManual(true);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -88,10 +97,13 @@ export default function CreateBoutiquePage() {
     setError(null);
 
     try {
+      // Auto-complétion avec le nom si le slug est vide
+      const cleanSlug = slugify(slug || name);
+
       // 1. Création de la boutique (statut initial PENDING_APPROVAL)
       const shop = await merchantService.createShop({
         name: trimmedName,
-        slug: slug.trim() || undefined,
+        slug: cleanSlug || undefined,
         description: description.trim() || undefined,
       });
 
@@ -206,14 +218,33 @@ export default function CreateBoutiquePage() {
             required
           />
 
-          <Input
-            label="Identifiant URL (slug)"
-            type="text"
-            placeholder="ex: mode-style-kinshasa"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            disabled={submitting || success}
-          />
+          <div className="space-y-1">
+            <Input
+              label="Identifiant URL (slug)"
+              type="text"
+              placeholder="ex: mode-style-kinshasa"
+              value={slug}
+              onChange={(e) => handleSlugChange(e.target.value)}
+              disabled={submitting || success}
+              helperText={
+                slug
+                  ? `Lien public : axiumarket.com/boutiques/${slug}`
+                  : "Se complète automatiquement à partir du nom de la boutique"
+              }
+            />
+            {isSlugManual && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSlugManual(false);
+                  setSlug(slugify(name));
+                }}
+                className="text-xs text-primary hover:underline pl-1 inline-flex items-center gap-1 cursor-pointer"
+              >
+                ↻ Resynchroniser automatiquement avec le nom
+              </button>
+            )}
+          </div>
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-base-content/80">

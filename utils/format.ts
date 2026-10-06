@@ -226,3 +226,43 @@ export function computeShopExpiration(
   return null;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SLUGIFICATION & NORMALISATION URL
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Transforme n'importe quelle chaîne de texte en slug d'URL propre et valide :
+ * - Décompose et retire les accents (ex: "Élégance & Café" -> "elegance-cafe")
+ * - Minuscules automatiques
+ * - Remplace les espaces et caractères non alphanumériques par des tirets
+ * - Supprime les tirets consécutifs et les tirets en début/fin
+ */
+export function slugify(text: string): string {
+  if (!text) return "";
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Assainit la saisie directe dans un champ slug en temps réel (à la frappe) :
+ * - Convertit les accents en lettres simples (é -> e)
+ * - Minuscules automatiques
+ * - Remplace les caractères non autorisés et espaces par des tirets
+ * - Évite les tirets consécutifs tout en laissant l'utilisateur continuer à taper
+ */
+export function sanitizeSlugInput(text: string): string {
+  if (!text) return "";
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+    .replace(/-+/g, "-");
+}

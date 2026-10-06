@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useImperativeHandle, forwardRef } from "react";
 import { ImageDropzone } from "@/components/media/ImageDropzone";
 import { ImageUploadProgress } from "@/components/media/ImageUploadProgress";
 import { ImagePreview, type ImagePreviewItem } from "@/components/media/ImagePreview";
@@ -16,6 +16,12 @@ import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 
 const EMPTY_IMAGES: ProductImage[] = [];
 
+export interface ProductImageUploaderRef {
+  uploadPendingFiles: () => Promise<boolean>;
+  hasPendingFiles: boolean;
+  pendingCount: number;
+}
+
 export interface ProductImageUploaderProps {
   productId?: string;
   images?: ProductImage[];
@@ -25,13 +31,19 @@ export interface ProductImageUploaderProps {
   disabled?: boolean;
 }
 
-export function ProductImageUploader({
-  productId,
-  images,
-  onImagesChange,
-  onPendingFilesChange,
-  disabled = false,
-}: ProductImageUploaderProps) {
+export const ProductImageUploader = forwardRef<
+  ProductImageUploaderRef,
+  ProductImageUploaderProps
+>(function ProductImageUploader(
+  {
+    productId,
+    images,
+    onImagesChange,
+    onPendingFilesChange,
+    disabled = false,
+  },
+  ref
+) {
   // Liste des images enregistrées sur le serveur
   const [serverImages, setServerImages] = useState<ProductImage[]>(() => images || EMPTY_IMAGES);
 
@@ -63,10 +75,19 @@ export function ProductImageUploader({
   const totalImagesCount = serverImages.length + pendingFiles.length;
   const isMaxReached = totalImagesCount >= MAX_PRODUCT_IMAGES;
 
+  // Nettoyage des blob URLs à la destruction du composant
+  useEffect(() => {
+    return () => {
+      pendingFiles.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    };
+  }, []);
+
   /**
-   * Sélection et traitement des fichiers
+   * Sélection des fichiers :
+   * Ne téléverse PAS immédiatement. Met les fichiers en staging (prévisualisation locale)
+   * pour validation visuelle avant confirmation finale.
    */
-  const handleFilesSelected = async (files: File[], totalSelectedCount?: number) => {
+  const handleFilesSelected = (files: File[], totalSelectedCount?: number) => {
     if (disabled || files.length === 0) return;
     setGeneralError(null);
     setGeneralNotice(null);
@@ -82,86 +103,100 @@ export function ProductImageUploader({
     if (totalSelected > remainingSlots) {
       const surplus = totalSelected - remainingSlots;
       setGeneralNotice(
-        `Vous avez sélectionné ${totalSelected} images. Seules les ${remainingSlots} premières ont été retenues (limite de ${MAX_PRODUCT_IMAGES} images max par article). Les ${surplus} image(s) excédentaire(s) ne seront pas téléversées sur ImageKit.`
+        `Vous avez sélectionné ${totalSelected} images. Seules les ${remainingSlots} premières ont été retenues (limite de ${MAX_PRODUCT_IMAGES} images max par article). Les ${surplus} image(s) excédentaire(s) ont été ignorées.`
       );
     }
 
     // On ne traite STRICTEMENT que les images autorisées dans la limite disponible
-    const filesToProcess = files.slice(0, remainingSlots);
-    if (filesToProcess.length === 0) return;
+    const filesToStage = files.slice(0, remainingSlots);
+    const validPending: Array<{ file: File; previewUrl: string }> = [];
 
-    // Si productId est disponible : upload direct immédiat vers ImageKit puis association FastAPI
-    if (productId) {
-      let currentImages = [...serverImages];
-      for (let i = 0; i < filesToProcess.length; i++) {
-        if (currentImages.length >= MAX_PRODUCT_IMAGES) break;
-
-        const file = filesToProcess[i];
-
-        // Validation client UX (format + taille <= 5 MB)
-        const validation = validateImageFile(file);
-        if (!validation.valid) {
-          setGeneralError(validation.error || "Fichier invalide.");
-          continue;
-        }
-
-        setCurrentFileName(`Photo ${i + 1}/${filesToProcess.length} : ${file.name}`);
-        setCurrentStatus("uploading");
-        setCurrentProgress(0);
-
-        try {
-          const sortOrder = currentImages.length;
-          const attached = await uploadImage({
-            file,
-            sortOrder,
-            onProgress: (pct) => {
-              setCurrentProgress(pct);
-            },
-            onStatusChange: (st) => {
-              setCurrentStatus(st);
-            },
-          });
-
-          currentImages = [...currentImages, attached];
-          setServerImages(currentImages);
-          onImagesChange?.(currentImages);
-          setCurrentStatus("completed");
-          setCurrentProgress(100);
-        } catch (err) {
-          setCurrentStatus("error");
-          setGeneralError(getHumanUploadErrorMessage(err));
-          break;
-        }
+    for (const file of filesToStage) {
+      const validation = validateImageFile(file);
+      if (!validation.valid) {
+        setGeneralError(validation.error || "Fichier invalide.");
+        continue;
       }
-
-      // Masquer la barre de progression après 2.5 secondes si tous les envois ont réussi
-      setTimeout(() => {
-        setCurrentStatus((prev) => (prev === "completed" ? "idle" : prev));
-        setCurrentProgress(0);
-      }, 2500);
-    } else {
-      // Mode staging local (avant que le produit ne soit créé)
-      const validPending: Array<{ file: File; previewUrl: string }> = [];
-      const slotsForPending = Math.max(0, MAX_PRODUCT_IMAGES - pendingFiles.length);
-      const filesToStage = filesToProcess.slice(0, slotsForPending);
-
-      for (const file of filesToStage) {
-        const validation = validateImageFile(file);
-        if (!validation.valid) {
-          setGeneralError(validation.error || "Fichier invalide.");
-          continue;
-        }
-        validPending.push({
-          file,
-          previewUrl: URL.createObjectURL(file),
-        });
-      }
-
-      const updatedPending = [...pendingFiles, ...validPending].slice(0, MAX_PRODUCT_IMAGES);
-      setPendingFiles(updatedPending);
-      onPendingFilesChange?.(updatedPending.map((p) => p.file));
+      validPending.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
     }
+
+    const updatedPending = [...pendingFiles, ...validPending].slice(0, remainingSlots + pendingFiles.length);
+    setPendingFiles(updatedPending);
+    onPendingFilesChange?.(updatedPending.map((p) => p.file));
   };
+
+  /**
+   * Téléversement effectif de tous les fichiers en attente (déclenché lors du clic sur "Terminer")
+   */
+  const uploadPendingFiles = async (): Promise<boolean> => {
+    if (!productId || pendingFiles.length === 0) return true;
+    setGeneralError(null);
+    setGeneralNotice(null);
+
+    let currentImages = [...serverImages];
+    const filesToUpload = [...pendingFiles];
+
+    for (let i = 0; i < filesToUpload.length; i++) {
+      if (currentImages.length >= MAX_PRODUCT_IMAGES) break;
+
+      const item = filesToUpload[i];
+      const file = item.file;
+
+      setCurrentFileName(`Photo ${i + 1}/${filesToUpload.length} : ${file.name}`);
+      setCurrentStatus("uploading");
+      setCurrentProgress(0);
+
+      try {
+        const sortOrder = currentImages.length;
+        const attached = await uploadImage({
+          file,
+          sortOrder,
+          onProgress: (pct) => {
+            setCurrentProgress(pct);
+          },
+          onStatusChange: (st) => {
+            setCurrentStatus(st);
+          },
+        });
+
+        currentImages = [...currentImages, attached];
+        setServerImages(currentImages);
+        onImagesChange?.(currentImages);
+
+        // Révoquer le blob URL et retirer des pending
+        URL.revokeObjectURL(item.previewUrl);
+        setPendingFiles((prev) => {
+          const next = prev.filter((p) => p !== item);
+          onPendingFilesChange?.(next.map((p) => p.file));
+          return next;
+        });
+
+        setCurrentStatus("completed");
+        setCurrentProgress(100);
+      } catch (err) {
+        setCurrentStatus("error");
+        setGeneralError(getHumanUploadErrorMessage(err));
+        return false;
+      }
+    }
+
+    setTimeout(() => {
+      setCurrentStatus("idle");
+      setCurrentProgress(0);
+      setCurrentFileName(undefined);
+    }, 1500);
+
+    return true;
+  };
+
+  useImperativeHandle(ref, () => ({
+    uploadPendingFiles,
+    hasPendingFiles: pendingFiles.length > 0,
+    pendingCount: pendingFiles.length,
+  }));
 
   /**
    * Suppression d'une image
@@ -170,7 +205,8 @@ export function ProductImageUploader({
     setGeneralError(null);
     setGeneralNotice(null);
 
-    if (productId && id) {
+    if (id) {
+      // Image existante déjà enregistrée sur le serveur
       try {
         await deleteImage(id);
         const updated = serverImages.filter((img) => img.id !== id);
@@ -180,12 +216,13 @@ export function ProductImageUploader({
         setGeneralError(getHumanUploadErrorMessage(err));
       }
     } else {
-      // Suppression locale du staging
-      const itemToDelete = pendingFiles[index];
+      // Fichier local en attente de téléversement (pending)
+      const pendingIndex = productId ? Math.max(0, index - serverImages.length) : index;
+      const itemToDelete = pendingFiles[pendingIndex];
       if (itemToDelete) {
         URL.revokeObjectURL(itemToDelete.previewUrl);
       }
-      const updated = pendingFiles.filter((_, i) => i !== index);
+      const updated = pendingFiles.filter((_, i) => i !== pendingIndex);
       setPendingFiles(updated);
       onPendingFilesChange?.(updated.map((p) => p.file));
     }
@@ -196,12 +233,14 @@ export function ProductImageUploader({
    */
   const handleSetMain = (index: number) => {
     if (productId) {
-      const updated = [...serverImages];
-      const target = updated.splice(index, 1)[0];
-      updated.unshift(target);
-      const reordered = updated.map((img, idx) => ({ ...img, sort_order: idx }));
-      setServerImages(reordered);
-      onImagesChange?.(reordered);
+      if (index < serverImages.length) {
+        const updated = [...serverImages];
+        const target = updated.splice(index, 1)[0];
+        updated.unshift(target);
+        const reordered = updated.map((img, idx) => ({ ...img, sort_order: idx }));
+        setServerImages(reordered);
+        onImagesChange?.(reordered);
+      }
     } else {
       const updated = [...pendingFiles];
       const target = updated.splice(index, 1)[0];
@@ -217,13 +256,15 @@ export function ProductImageUploader({
   const handleMoveUp = (index: number) => {
     if (index === 0) return;
     if (productId) {
-      const updated = [...serverImages];
-      const temp = updated[index];
-      updated[index] = updated[index - 1];
-      updated[index - 1] = temp;
-      const reordered = updated.map((img, idx) => ({ ...img, sort_order: idx }));
-      setServerImages(reordered);
-      onImagesChange?.(reordered);
+      if (index < serverImages.length) {
+        const updated = [...serverImages];
+        const temp = updated[index];
+        updated[index] = updated[index - 1];
+        updated[index - 1] = temp;
+        const reordered = updated.map((img, idx) => ({ ...img, sort_order: idx }));
+        setServerImages(reordered);
+        onImagesChange?.(reordered);
+      }
     } else {
       const updated = [...pendingFiles];
       const temp = updated[index];
@@ -239,14 +280,15 @@ export function ProductImageUploader({
    */
   const handleMoveDown = (index: number) => {
     if (productId) {
-      if (index >= serverImages.length - 1) return;
-      const updated = [...serverImages];
-      const temp = updated[index];
-      updated[index] = updated[index + 1];
-      updated[index + 1] = temp;
-      const reordered = updated.map((img, idx) => ({ ...img, sort_order: idx }));
-      setServerImages(reordered);
-      onImagesChange?.(reordered);
+      if (index < serverImages.length - 1) {
+        const updated = [...serverImages];
+        const temp = updated[index];
+        updated[index] = updated[index + 1];
+        updated[index + 1] = temp;
+        const reordered = updated.map((img, idx) => ({ ...img, sort_order: idx }));
+        setServerImages(reordered);
+        onImagesChange?.(reordered);
+      }
     } else {
       if (index >= pendingFiles.length - 1) return;
       const updated = [...pendingFiles];
@@ -258,20 +300,31 @@ export function ProductImageUploader({
     }
   };
 
-  // Liste unifiée pour l'affichage des prévisualisations
+  // Liste unifiée pour l'affichage des prévisualisations : existantes + en attente
   const displayItems: ImagePreviewItem[] = productId
-    ? serverImages.map((img, idx) => ({
-        id: img.id,
-        url: img.url,
-        fileName: img.file_name || undefined,
-        isMain: (img.sort_order ?? idx) === 0,
-        sortOrder: img.sort_order ?? idx,
-      }))
+    ? [
+        ...serverImages.map((img, idx) => ({
+          id: img.id,
+          url: img.url,
+          fileName: img.file_name || undefined,
+          isMain: (img.sort_order ?? idx) === 0,
+          sortOrder: img.sort_order ?? idx,
+          isPending: false,
+        })),
+        ...pendingFiles.map((p, idx) => ({
+          url: p.previewUrl,
+          fileName: p.file.name,
+          isMain: serverImages.length === 0 && idx === 0,
+          sortOrder: serverImages.length + idx,
+          isPending: true,
+        })),
+      ]
     : pendingFiles.map((p, idx) => ({
         url: p.previewUrl,
         fileName: p.file.name,
         isMain: idx === 0,
         sortOrder: idx,
+        isPending: true,
       }));
 
   return (
@@ -366,4 +419,6 @@ export function ProductImageUploader({
       )}
     </div>
   );
-}
+});
+
+ProductImageUploader.displayName = "ProductImageUploader";

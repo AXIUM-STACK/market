@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -39,7 +39,7 @@ import { formatPrice, getShopStatusInfo, getProductStatusInfo, formatDate } from
 import { AvatarUploader } from "@/components/profile/AvatarUploader";
 import { ShopLogoUploader } from "@/components/shops/ShopLogoUploader";
 import { ShopCoverUploader } from "@/components/shops/ShopCoverUploader";
-import { ProductImageUploader } from "@/components/products/ProductImageUploader";
+import { ProductImageUploader, type ProductImageUploaderRef } from "@/components/products/ProductImageUploader";
 import { Button, Input, LoadingSpinner } from "@/components/ui";
 
 export default function DashboardPage() {
@@ -59,6 +59,33 @@ export default function DashboardPage() {
   // Modals de gestion des photos / visuels
   const [shopForImages, setShopForImages] = useState<Shop | null>(null);
   const [productForImages, setProductForImages] = useState<Product | null>(null);
+  const productUploaderRef = useRef<ProductImageUploaderRef>(null);
+  const [isUploadingProductImages, setIsUploadingProductImages] = useState(false);
+  const [pendingProductImagesCount, setPendingProductImagesCount] = useState(0);
+
+  const handleCloseProductForImages = () => {
+    if (isUploadingProductImages) return;
+    setProductForImages(null);
+    setPendingProductImagesCount(0);
+  };
+
+  const handleFinishProductImages = async () => {
+    if (productUploaderRef.current && pendingProductImagesCount > 0) {
+      setIsUploadingProductImages(true);
+      try {
+        const success = await productUploaderRef.current.uploadPendingFiles();
+        if (success) {
+          setProductForImages(null);
+          setPendingProductImagesCount(0);
+        }
+      } finally {
+        setIsUploadingProductImages(false);
+      }
+    } else {
+      setProductForImages(null);
+      setPendingProductImagesCount(0);
+    }
+  };
 
   const updateLocalShopVisuals = (shopId: string, visuals: { logo_url?: string; cover_image_url?: string }) => {
     setShops((prev) =>
@@ -977,7 +1004,8 @@ export default function DashboardPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setProductForImages(null)}
+                onClick={handleCloseProductForImages}
+                disabled={isUploadingProductImages}
                 className="btn btn-ghost btn-circle btn-sm"
                 title="Fermer"
               >
@@ -987,21 +1015,44 @@ export default function DashboardPage() {
 
             <div className="space-y-4">
               <ProductImageUploader
+                ref={productUploaderRef}
                 productId={productForImages.id}
                 images={productForImages.images || []}
                 onImagesChange={(updatedImages) => {
                   updateLocalProductImages(productForImages.id, updatedImages);
                 }}
+                onPendingFilesChange={(files) => {
+                  setPendingProductImagesCount(files.length);
+                }}
+                disabled={isUploadingProductImages}
               />
             </div>
 
-            <div className="pt-4 border-t border-base-200 flex justify-end">
+            <div className="pt-4 border-t border-base-200 flex items-center justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setProductForImages(null)}
+                onClick={handleCloseProductForImages}
+                disabled={isUploadingProductImages}
+                className="btn btn-ghost btn-sm rounded-xl px-4 font-medium"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleFinishProductImages}
+                disabled={isUploadingProductImages}
                 className="btn btn-primary btn-sm rounded-xl px-6 font-bold"
               >
-                Terminer
+                {isUploadingProductImages ? (
+                  <>
+                    <span className="loading loading-spinner loading-xs mr-2" />
+                    Téléversement en cours...
+                  </>
+                ) : pendingProductImagesCount > 0 ? (
+                  `Terminer (${pendingProductImagesCount} nouvelle${pendingProductImagesCount > 1 ? "s" : ""})`
+                ) : (
+                  "Terminer"
+                )}
               </button>
             </div>
           </div>

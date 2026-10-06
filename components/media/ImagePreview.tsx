@@ -16,6 +16,7 @@ export interface ImagePreviewItem {
   fileName?: string;
   isMain?: boolean;
   sortOrder?: number;
+  isPending?: boolean;
 }
 
 export interface ImagePreviewProps {
@@ -90,6 +91,13 @@ export function ImagePreview({
               <Star className="w-3 h-3" />
             </button>
           )
+        )}
+
+        {/* Badge "En attente" pour les fichiers locaux non encore téléversés */}
+        {item.isPending && (
+          <span className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-md">
+            En attente
+          </span>
         )}
 
         {/* Bouton de suppression */}
