@@ -20,7 +20,8 @@ import { produitService } from "@/services/produit.service";
 import { mediaUploader } from "@/lib/media/uploader";
 import { mediaApi } from "@/lib/api/media";
 import { ProductImageUploader } from "@/components/products/ProductImageUploader";
-import { type Category, type Currency, type Product, type Shop } from "@/types/api.types";
+import { ImageUploadProgress } from "@/components/media/ImageUploadProgress";
+import { type Category, type Currency, type Product, type Shop, type UploadStatus } from "@/types/api.types";
 import { Input, Button, LoadingSpinner } from "@/components/ui";
 
 export default function CreateProduitPage() {
@@ -44,6 +45,13 @@ export default function CreateProduitPage() {
 
   // Photos sélectionnées en attente de publication (max 5)
   const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{
+    current: number;
+    total: number;
+    percent: number;
+    fileName: string;
+    status: UploadStatus;
+  } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,12 +67,13 @@ export default function CreateProduitPage() {
           produitService.list({ limit: 100 }).catch(() => []),
         ]);
 
+        const eligible = shopsData.filter((s) => s.status !== "REJECTED");
         setOwnedShops(shopsData);
         setCategories(catsData);
         setExistingProducts(prodsData);
 
-        if (shopsData.length > 0) {
-          setShopId(shopsData[0].id);
+        if (eligible.length > 0) {
+          setShopId(eligible[0].id);
         }
         if (catsData.length > 0) {
           setCategoryId(catsData[0].id);
@@ -96,6 +105,12 @@ export default function CreateProduitPage() {
 
     if (!shopId) {
       setError("Veuillez sélectionner une boutique pour cet article.");
+      return;
+    }
+
+    const chosenShop = ownedShops.find((s) => s.id === shopId);
+    if (!chosenShop || chosenShop.status === "REJECTED") {
+      setError("Impossible d'ajouter un produit : vous ne pouvez pas ajouter d'article dans une boutique rejetée.");
       return;
     }
 
@@ -142,14 +157,29 @@ export default function CreateProduitPage() {
       });
 
       // 2. Upload direct vers ImageKit ou fallback immédiat FastAPI
-      if (product?.id && pendingPhotos.length > 0) {
-        for (let i = 0; i < pendingPhotos.length; i++) {
-          const file = pendingPhotos[i];
+      // Sécurisation stricte : Ne téléverser que 5 images au maximum pour éviter tout stockage inutile sur ImageKit
+      const photosToUpload = pendingPhotos.slice(0, 5);
+      if (product?.id && photosToUpload.length > 0) {
+        for (let i = 0; i < photosToUpload.length; i++) {
+          const file = photosToUpload[i];
+          setUploadProgress({
+            current: i + 1,
+            total: photosToUpload.length,
+            percent: 0,
+            fileName: file.name,
+            status: "uploading",
+          });
+
           try {
-            // Upload direct vers ImageKit (ne fait pas transiter inutilement par FastAPI)
+            // Upload direct vers ImageKit (avec suivi en temps réel du pourcentage)
             const uploadedMedia = await mediaUploader.upload(file, {
               folder: "products",
+              onProgress: (pct) => {
+                setUploadProgress((prev) => (prev ? { ...prev, percent: pct } : null));
+              },
             });
+
+            setUploadProgress((prev) => (prev ? { ...prev, status: "saving", percent: 95 } : null));
 
             // Enregistrement de la relation dans AXIUMarket
             await mediaApi.attachProductImage(product.id, {
@@ -172,6 +202,7 @@ export default function CreateProduitPage() {
             }
           }
         }
+        setUploadProgress((prev) => (prev ? { ...prev, status: "completed", percent: 100 } : null));
       }
 
       setSuccess(true);
@@ -191,6 +222,43 @@ export default function CreateProduitPage() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <LoadingSpinner size="md" label="Chargement de vos boutiques..." />
+      </div>
+    );
+  }
+
+  const eligibleShops = ownedShops.filter((s) => s.status !== "REJECTED");
+
+  if (ownedShops.length > 0 && eligibleShops.length === 0) {
+    const rejectedShop = ownedShops[0];
+    return (
+      <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
+        <div className="w-16 h-16 rounded-3xl bg-error/10 text-error flex items-center justify-center mx-auto">
+          <AlertCircle className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-base-content">Boutique rejetée</h2>
+        <p className="text-xs text-base-content/70">
+          Votre boutique <strong className="text-base-content">&quot;{rejectedShop.name}&quot;</strong> a été rejetée par l&apos;équipe d&apos;administration. Il n&apos;est pas possible d&apos;y ajouter des articles.
+        </p>
+        {rejectedShop.rejection_reason && (
+          <div className="bg-error/10 border border-error/20 rounded-2xl p-4 text-left space-y-1">
+            <span className="text-[11px] font-bold text-error block">Motif du rejet :</span>
+            <p className="text-xs text-error font-medium">{rejectedShop.rejection_reason}</p>
+          </div>
+        )}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <Link
+            href="/dashboard"
+            className="btn btn-outline btn-sm rounded-xl text-xs font-semibold w-full sm:w-auto"
+          >
+            Retour au tableau de bord
+          </Link>
+          <Link
+            href="/dashboard/boutique/creer"
+            className="btn btn-primary btn-sm rounded-xl text-xs font-bold w-full sm:w-auto"
+          >
+            Créer une nouvelle boutique
+          </Link>
+        </div>
       </div>
     );
   }
@@ -270,9 +338,9 @@ export default function CreateProduitPage() {
                 className="select select-bordered w-full rounded-xl text-sm"
                 required
               >
-                {ownedShops.map((s) => (
+                {eligibleShops.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.status})
+                    {s.name} ({s.status === "ACTIVE" ? "Active" : s.status === "PENDING_APPROVAL" ? "En attente" : s.status})
                   </option>
                 ))}
               </select>
@@ -386,10 +454,19 @@ export default function CreateProduitPage() {
           {/* Photos de l'article (Max 5) via le composant d'upload professionnel */}
           <div className="pt-2 border-t border-base-200">
             <ProductImageUploader
-              onPendingFilesChange={setPendingPhotos}
+              onPendingFilesChange={(files) => setPendingPhotos(files.slice(0, 5))}
               disabled={submitting || success}
             />
           </div>
+
+          {/* Suivi en temps réel du téléversement des photos vers ImageKit */}
+          {uploadProgress && (
+            <ImageUploadProgress
+              progress={uploadProgress.percent}
+              status={uploadProgress.status}
+              fileName={`Photo ${uploadProgress.current}/${uploadProgress.total} : ${uploadProgress.fileName}`}
+            />
+          )}
 
           <Button
             type="submit"

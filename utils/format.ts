@@ -78,43 +78,52 @@ export const SHOP_STATUS_CONFIG: Record<
 > = {
   PENDING_APPROVAL: {
     label: "En attente de validation",
-    badgeClass: "badge-warning text-warning-content",
+    badgeClass: "badge-warning text-warning-content whitespace-nowrap inline-flex items-center",
   },
   ACTIVE: {
     label: "Active",
-    badgeClass: "badge-success text-success-content",
+    badgeClass: "badge-success text-success-content whitespace-nowrap inline-flex items-center",
   },
   PAUSED: {
     label: "En pause",
-    badgeClass: "badge-neutral",
+    badgeClass: "badge-neutral whitespace-nowrap inline-flex items-center",
   },
   REJECTED: {
     label: "Rejetée",
-    badgeClass: "badge-error text-error-content",
+    badgeClass: "badge-error text-white whitespace-nowrap inline-flex items-center",
   },
   SUSPENDED: {
     label: "Suspendue",
-    badgeClass: "badge-error",
+    badgeClass: "badge-error text-white whitespace-nowrap inline-flex items-center",
   },
   BLOCKED: {
     label: "Bloquée",
-    badgeClass: "badge-error",
+    badgeClass: "badge-error text-white whitespace-nowrap inline-flex items-center",
   },
   EXPIRED: {
     label: "Expirée",
-    badgeClass: "badge-ghost",
+    badgeClass: "badge-ghost whitespace-nowrap inline-flex items-center",
   },
   ARCHIVED: {
     label: "Archivée",
-    badgeClass: "badge-ghost line-through opacity-60",
+    badgeClass: "badge-ghost line-through opacity-60 whitespace-nowrap inline-flex items-center",
   },
 };
 
-export function getShopStatusInfo(status: ShopStatus) {
-  return SHOP_STATUS_CONFIG[status] || {
-    label: status,
-    badgeClass: "badge-ghost",
-  };
+export function getShopStatusInfo(status?: ShopStatus | string | null) {
+  if (!status) {
+    return {
+      label: "Active",
+      badgeClass: "badge-success text-success-content whitespace-nowrap inline-flex items-center",
+    };
+  }
+  const key = String(status).toUpperCase() as ShopStatus;
+  return (
+    SHOP_STATUS_CONFIG[key] || {
+      label: String(status),
+      badgeClass: "badge-ghost whitespace-nowrap inline-flex items-center",
+    }
+  );
 }
 
 /**
@@ -126,27 +135,36 @@ export const PRODUCT_STATUS_CONFIG: Record<
 > = {
   DRAFT: {
     label: "Brouillon",
-    badgeClass: "badge-ghost",
+    badgeClass: "badge-ghost whitespace-nowrap inline-flex items-center",
   },
   ACTIVE: {
     label: "En vente",
-    badgeClass: "badge-success text-success-content",
+    badgeClass: "badge-success text-success-content whitespace-nowrap inline-flex items-center",
   },
   OUT_OF_STOCK: {
     label: "Rupture de stock",
-    badgeClass: "badge-warning text-warning-content",
+    badgeClass: "badge-warning text-warning-content whitespace-nowrap inline-flex items-center",
   },
   ARCHIVED: {
     label: "Archivé",
-    badgeClass: "badge-ghost line-through opacity-60",
+    badgeClass: "badge-ghost line-through opacity-60 whitespace-nowrap inline-flex items-center",
   },
 };
 
-export function getProductStatusInfo(status: ProductStatus) {
-  return PRODUCT_STATUS_CONFIG[status] || {
-    label: status,
-    badgeClass: "badge-ghost",
-  };
+export function getProductStatusInfo(status?: ProductStatus | string | null) {
+  if (!status) {
+    return {
+      label: "En vente",
+      badgeClass: "badge-success text-success-content whitespace-nowrap inline-flex items-center",
+    };
+  }
+  const key = String(status).toUpperCase() as ProductStatus;
+  return (
+    PRODUCT_STATUS_CONFIG[key] || {
+      label: String(status),
+      badgeClass: "badge-ghost whitespace-nowrap inline-flex items-center",
+    }
+  );
 }
 
 /**

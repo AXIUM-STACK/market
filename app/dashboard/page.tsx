@@ -31,6 +31,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   type MerchantStats,
   type Product,
+  type ProductStatus,
   type Shop,
   type UserProfileResponse,
 } from "@/types/api.types";
@@ -199,6 +200,21 @@ export default function DashboardPage() {
       setProducts((prev) => prev.filter((p) => p.id !== productId));
     } catch (err: any) {
       alert("Erreur lors de l'archivage : " + (err?.message || "Erreur"));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Modifier le statut d'un produit (ACTIVE, DRAFT, OUT_OF_STOCK, ARCHIVED)
+  const handleUpdateProductStatus = async (productId: string, newStatus: ProductStatus) => {
+    setActionLoadingId(`status-${productId}`);
+    try {
+      await merchantService.updateProduct(productId, { status: newStatus });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, status: newStatus } : p))
+      );
+    } catch (err: any) {
+      alert("Erreur lors du changement de statut : " + (err?.message || "Erreur"));
     } finally {
       setActionLoadingId(null);
     }
@@ -423,7 +439,7 @@ export default function DashboardPage() {
 
               {/* Raccourcis Rapides */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-6 rounded-3xl bg-base-100 border border-base-200 space-y-3">
+                <div className="p-5 sm:p-6 rounded-3xl bg-base-100 border border-base-200 space-y-3">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                       <Store className="w-5 h-5" />
@@ -436,7 +452,7 @@ export default function DashboardPage() {
                   <p className="text-xs text-base-content/75">
                     {shops.length} boutique{shops.length > 1 ? "s" : ""} enregistrée{shops.length > 1 ? "s" : ""}.
                   </p>
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2 pt-2">
                     <button
                       type="button"
                       onClick={() => setActiveTab("shops")}
@@ -453,7 +469,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <div className="p-6 rounded-3xl bg-base-100 border border-base-200 space-y-3">
+                <div className="p-5 sm:p-6 rounded-3xl bg-base-100 border border-base-200 space-y-3">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-emerald-600/10 text-emerald-600 flex items-center justify-center">
                       <Package className="w-5 h-5" />
@@ -466,7 +482,7 @@ export default function DashboardPage() {
                   <p className="text-xs text-base-content/75">
                     {products.length} produit{products.length > 1 ? "s" : ""} enregistré{products.length > 1 ? "s" : ""}.
                   </p>
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2 pt-2">
                     <button
                       type="button"
                       onClick={() => setActiveTab("products")}
@@ -564,13 +580,20 @@ export default function DashboardPage() {
                               </div>
                             </td>
                             <td>
-                              <span className={`badge badge-xs text-[10px] font-semibold ${statusInfo.badgeClass}`}>
+                              <span className={`badge badge-sm text-xs font-semibold whitespace-nowrap ${statusInfo.badgeClass}`}>
                                 {statusInfo.label}
                               </span>
-                              {shop.status === "REJECTED" && shop.rejection_reason && (
-                                <p className="text-[10px] text-error mt-0.5">
-                                  Motif : {shop.rejection_reason}
-                                </p>
+                              {shop.status === "REJECTED" && (
+                                <div className="mt-1 max-w-xs">
+                                  {shop.rejection_reason && (
+                                    <p className="text-[11px] text-error font-medium">
+                                      Motif : {shop.rejection_reason}
+                                    </p>
+                                  )}
+                                  <span className="text-[10px] text-base-content/50 block">
+                                    Ajout d&apos;articles désactivé
+                                  </span>
+                                </div>
                               )}
                             </td>
                             <td className="text-xs text-base-content/70">
@@ -685,6 +708,11 @@ export default function DashboardPage() {
                       {products.map((prod) => {
                         const statusInfo = getProductStatusInfo(prod.status);
                         const firstImage = prod.images?.[0]?.url;
+                        const prodShop = shops.find((s) => s.id === prod.shop_id);
+                        const resolvedShopSlug = prodShop?.slug || prod.shop_slug;
+                        const productUrl = resolvedShopSlug
+                          ? `/produits/${resolvedShopSlug}/${prod.slug || prod.id}`
+                          : `/produits/${prod.slug || prod.id}`;
 
                         return (
                           <tr key={prod.id} className="hover:bg-base-200/30">
@@ -730,9 +758,31 @@ export default function DashboardPage() {
                               {prod.stock_quantity ?? "—"}
                             </td>
                             <td>
-                              <span className={`badge badge-xs text-[10px] font-semibold ${statusInfo.badgeClass}`}>
-                                {statusInfo.label}
-                              </span>
+                              <div className="relative inline-flex items-center">
+                                <select
+                                  value={prod.status || "ACTIVE"}
+                                  disabled={actionLoadingId === `status-${prod.id}`}
+                                  onChange={(e) => handleUpdateProductStatus(prod.id, e.target.value as ProductStatus)}
+                                  className={`select select-xs rounded-lg text-xs font-semibold cursor-pointer border h-7 min-h-[1.75rem] pl-2 pr-6 ${
+                                    prod.status === "ACTIVE"
+                                      ? "bg-success/15 text-success border-success/30 font-bold"
+                                      : prod.status === "OUT_OF_STOCK"
+                                      ? "bg-warning/15 text-warning border-warning/30 font-bold"
+                                      : prod.status === "DRAFT"
+                                      ? "bg-base-200 text-base-content/80 border-base-300"
+                                      : "bg-base-200 text-base-content/60 border-base-300 line-through"
+                                  } focus:outline-none focus:ring-1 focus:ring-primary transition-all whitespace-nowrap`}
+                                  title="Changer le statut du produit"
+                                >
+                                  <option value="ACTIVE" className="bg-base-100 text-base-content font-semibold">En vente</option>
+                                  <option value="DRAFT" className="bg-base-100 text-base-content font-semibold">Brouillon</option>
+                                  <option value="OUT_OF_STOCK" className="bg-base-100 text-base-content font-semibold">Rupture de stock</option>
+                                  <option value="ARCHIVED" className="bg-base-100 text-base-content font-semibold">Archivé</option>
+                                </select>
+                                {actionLoadingId === `status-${prod.id}` && (
+                                  <span className="loading loading-spinner loading-xs text-primary absolute right-1.5 pointer-events-none" />
+                                )}
+                              </div>
                             </td>
                             <td className="text-xs text-base-content/60 tabular-nums">
                               {prod.view_count || 0}
@@ -750,7 +800,7 @@ export default function DashboardPage() {
                                 </button>
 
                                 <Link
-                                  href={`/produits/${prod.shop_slug || "shop"}/${prod.slug || prod.id}`}
+                                  href={productUrl}
                                   className="btn btn-ghost btn-xs text-base-content/70"
                                   title="Consulter la fiche"
                                 >

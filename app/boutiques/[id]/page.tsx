@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { boutiqueService } from "@/services/boutique.service";
+import { merchantService } from "@/services/merchant.service";
 import { type Shop } from "@/types/api.types";
 import { formatDescription, formatDate, getShopStatusInfo } from "@/utils/format";
 import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
@@ -33,7 +34,22 @@ export default function BoutiqueDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await boutiqueService.view(idOrSlug);
+      let data: Shop | null = null;
+      try {
+        data = await boutiqueService.view(idOrSlug);
+      } catch (pubErr) {
+        try {
+          const mShops = await merchantService.listShops();
+          const match = mShops.find((s) => s.id === idOrSlug || s.slug === idOrSlug);
+          if (match) {
+            data = match;
+          } else {
+            throw pubErr;
+          }
+        } catch {
+          throw pubErr;
+        }
+      }
       setBoutique(data);
     } catch {
       setError("Impossible de trouver cette boutique ou le serveur ne répond pas.");

@@ -11,6 +11,8 @@ export interface UploadProductImageVariables {
   file: File;
   altText?: string;
   sortOrder?: number;
+  onProgress?: (progress: number) => void;
+  onStatusChange?: (status: UploadStatus) => void;
 }
 
 export function useUploadProductImage(productId?: string) {
@@ -21,24 +23,30 @@ export function useUploadProductImage(productId?: string) {
 
   // Mutation pour upload + association
   const uploadMutation = useMutation({
-    mutationFn: async ({ file, altText, sortOrder = 0 }: UploadProductImageVariables): Promise<ProductImage> => {
+    mutationFn: async ({ file, altText, sortOrder = 0, onProgress, onStatusChange }: UploadProductImageVariables): Promise<ProductImage> => {
       if (!productId) {
         throw new Error("L'identifiant du produit est requis pour associer une image.");
       }
 
       setErrorMessage(null);
       setStatus("uploading");
+      onStatusChange?.("uploading");
       setProgress(0);
+      onProgress?.(0);
 
       try {
         // 1. Essai Upload direct vers ImageKit / provider configuré
         const uploadedMedia = await mediaUploader.upload(file, {
           folder: "products",
-          onProgress: (pct) => setProgress(pct),
+          onProgress: (pct) => {
+            setProgress(pct);
+            onProgress?.(pct);
+          },
         });
 
         // 2. Association immédiate de l'image ImageKit au produit dans PostgreSQL via FastAPI
         setStatus("saving");
+        onStatusChange?.("saving");
         const attachedImage = await mediaApi.attachProductImage(productId, {
           url: uploadedMedia.url,
           file_id: uploadedMedia.fileId,
@@ -51,16 +59,23 @@ export function useUploadProductImage(productId?: string) {
         });
 
         setStatus("completed");
+        onStatusChange?.("completed");
+        setProgress(100);
+        onProgress?.(100);
         return attachedImage;
       } catch (directErr) {
         console.warn("Upload direct cloud échoué ou non configuré, bascule vers endpoint FastAPI multipart:", directErr);
         // Fallback immédiat et garanti : POST /api/v1/merchant/products/{product_id}/images
         setStatus("uploading");
+        onStatusChange?.("uploading");
         const attachedImage = await merchantService.addProductImage(productId, file, {
           alt_text: altText,
           sort_order: sortOrder,
         });
         setStatus("completed");
+        onStatusChange?.("completed");
+        setProgress(100);
+        onProgress?.(100);
         return attachedImage;
       }
     },

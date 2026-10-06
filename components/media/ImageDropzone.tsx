@@ -9,7 +9,7 @@ import {
 } from "@/lib/media/uploader";
 
 export interface ImageDropzoneProps {
-  onFilesSelected: (files: File[]) => void;
+  onFilesSelected: (files: File[], totalSelectedCount?: number) => void;
   disabled?: boolean;
   multiple?: boolean;
   maxFiles?: number;
@@ -62,7 +62,8 @@ export function ImageDropzone({
       );
 
       if (droppedFiles.length > 0) {
-        onFilesSelected(multiple ? droppedFiles.slice(0, maxFiles) : [droppedFiles[0]]);
+        const allowedFiles = multiple ? droppedFiles.slice(0, Math.max(0, maxFiles)) : [droppedFiles[0]];
+        onFilesSelected(allowedFiles, droppedFiles.length);
       }
     },
     [disabled, multiple, maxFiles, onFilesSelected]
@@ -71,7 +72,8 @@ export function ImageDropzone({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files || []);
     if (selected.length > 0) {
-      onFilesSelected(multiple ? selected.slice(0, maxFiles) : [selected[0]]);
+      const allowedFiles = multiple ? selected.slice(0, Math.max(0, maxFiles)) : [selected[0]];
+      onFilesSelected(allowedFiles, selected.length);
     }
     // Réinitialiser la valeur de l'input pour permettre de sélectionner à nouveau le même fichier si besoin
     if (inputRef.current) {

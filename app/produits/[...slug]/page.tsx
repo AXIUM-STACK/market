@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { produitService } from "@/services/produit.service";
 import { boutiqueService } from "@/services/boutique.service";
+import { merchantService } from "@/services/merchant.service";
 import { type Product, type Shop } from "@/types/api.types";
 import { formatPrice, formatDescription, getProductStatusInfo } from "@/utils/format";
 import { ImageGallery } from "@/components/common/ImageGallery";
@@ -53,26 +54,61 @@ export default function ProductDetailPage() {
     setError(null);
 
     try {
-      let data: Product;
+      let data: Product | null = null;
 
-      if (shopSlug && productSlug) {
-        // Format canonique V1 : /produits/[shopSlug]/[productSlug]
-        data = await produitService.getBySlug(shopSlug, productSlug);
-      } else {
-        // Format direct : /produits/[idOrSlug]
-        data = await produitService.view(productSlug);
+      // 1. Recherche publique classique (si shopSlug n'est pas le placeholder "shop")
+      if (shopSlug && productSlug && shopSlug !== "shop") {
+        try {
+          data = await produitService.getBySlug(shopSlug, productSlug);
+        } catch {
+          // Ignorer et tenter les fallbacks
+        }
+      }
+
+      // 2. Recherche publique directe par slug ou id
+      if (!data && productSlug) {
+        try {
+          data = await produitService.view(productSlug);
+        } catch {
+          // Ignorer et tenter le fallback marchand
+        }
+      }
+
+      // 3. Fallback Marchand : Si l'article est DRAFT ou dans une boutique non encore active
+      if (!data && productSlug) {
+        try {
+          const merchantProds = await merchantService.listProducts();
+          const match = merchantProds.find(
+            (p) => p.slug === productSlug || p.id === productSlug || (shopSlug && p.slug === productSlug)
+          );
+          if (match) {
+            data = match;
+          }
+        } catch {
+          // Marchand non connecté ou article introuvable
+        }
+      }
+
+      if (!data) {
+        throw new Error("Article introuvable");
       }
 
       setProduit(data);
 
       // Récupérer les informations de la boutique associée
-      const targetShop = shopSlug || data?.shop_slug || data?.shop_id;
+      const targetShop = (shopSlug && shopSlug !== "shop" ? shopSlug : null) || data?.shop_slug || data?.shop_id;
       if (targetShop) {
         try {
           const shopData = await boutiqueService.view(targetShop);
           setBoutique(shopData);
         } catch {
-          // Ignorer si la boutique n'est pas accessible
+          try {
+            const mShops = await merchantService.listShops();
+            const mShop = mShops.find((s) => s.id === targetShop || s.slug === targetShop);
+            if (mShop) setBoutique(mShop);
+          } catch {
+            // Ignorer si la boutique n'est pas accessible
+          }
         }
       }
 

@@ -74,25 +74,28 @@ export function validateImageFile(file: File): { valid: boolean; error?: string 
 export function validateProductImageSlots(
   currentCount: number,
   additionalCount: number
-): { valid: boolean; allowedCount: number; error?: string } {
+): { valid: boolean; allowedCount: number; surplusCount: number; error?: string } {
   if (currentCount >= MAX_PRODUCT_IMAGES) {
     return {
       valid: false,
       allowedCount: 0,
-      error: "Vous avez atteint la limite de 5 images pour cet article.",
+      surplusCount: additionalCount,
+      error: `Vous avez déjà atteint la limite de ${MAX_PRODUCT_IMAGES} images pour cet article.`,
     };
   }
 
-  const remainingSlots = MAX_PRODUCT_IMAGES - currentCount;
+  const remainingSlots = Math.max(0, MAX_PRODUCT_IMAGES - currentCount);
   if (additionalCount > remainingSlots) {
+    const surplus = additionalCount - remainingSlots;
     return {
       valid: false,
       allowedCount: remainingSlots,
-      error: `Vous ne pouvez ajouter que ${remainingSlots} image(s) supplémentaire(s).`,
+      surplusCount: surplus,
+      error: `Vous avez sélectionné ${additionalCount} images. Seules les ${remainingSlots} premières ont été retenues (limite de ${MAX_PRODUCT_IMAGES} images max par article). Les ${surplus} image(s) excédentaire(s) ne seront pas téléversées.`,
     };
   }
 
-  return { valid: true, allowedCount: additionalCount };
+  return { valid: true, allowedCount: additionalCount, surplusCount: 0 };
 }
 
 /**

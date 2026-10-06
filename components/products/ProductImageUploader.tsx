@@ -42,6 +42,7 @@ export function ProductImageUploader({
   const [currentProgress, setCurrentProgress] = useState<number>(0);
   const [currentFileName, setCurrentFileName] = useState<string | undefined>();
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [generalNotice, setGeneralNotice] = useState<string | null>(null);
 
   const { uploadImage, deleteImage, isUploading, isDeleting } = useUploadProductImage(productId);
 
@@ -65,22 +66,36 @@ export function ProductImageUploader({
   /**
    * Sélection et traitement des fichiers
    */
-  const handleFilesSelected = async (files: File[]) => {
+  const handleFilesSelected = async (files: File[], totalSelectedCount?: number) => {
     if (disabled || files.length === 0) return;
     setGeneralError(null);
+    setGeneralNotice(null);
 
-    // 1. Validation du nombre d'emplacements disponibles (Section 8 & 15)
-    const slotCheck = validateProductImageSlots(totalImagesCount, files.length);
-    if (!slotCheck.valid) {
-      setGeneralError(slotCheck.error || "Limite d'images atteinte.");
-      if (slotCheck.allowedCount === 0) return;
+    const remainingSlots = Math.max(0, MAX_PRODUCT_IMAGES - totalImagesCount);
+    if (remainingSlots <= 0) {
+      setGeneralError(`Vous avez déjà atteint la limite maximale de ${MAX_PRODUCT_IMAGES} images pour cet article.`);
+      return;
     }
 
-    const filesToProcess = files.slice(0, slotCheck.allowedCount);
+    // Détection d'une sélection excédant la limite autorisée
+    const totalSelected = totalSelectedCount ?? files.length;
+    if (totalSelected > remainingSlots) {
+      const surplus = totalSelected - remainingSlots;
+      setGeneralNotice(
+        `Vous avez sélectionné ${totalSelected} images. Seules les ${remainingSlots} premières ont été retenues (limite de ${MAX_PRODUCT_IMAGES} images max par article). Les ${surplus} image(s) excédentaire(s) ne seront pas téléversées sur ImageKit.`
+      );
+    }
 
-    // Si productId est disponible : upload direct immédiat vers ImageKit puis association FastAPI (Section 37)
+    // On ne traite STRICTEMENT que les images autorisées dans la limite disponible
+    const filesToProcess = files.slice(0, remainingSlots);
+    if (filesToProcess.length === 0) return;
+
+    // Si productId est disponible : upload direct immédiat vers ImageKit puis association FastAPI
     if (productId) {
+      let currentImages = [...serverImages];
       for (let i = 0; i < filesToProcess.length; i++) {
+        if (currentImages.length >= MAX_PRODUCT_IMAGES) break;
+
         const file = filesToProcess[i];
 
         // Validation client UX (format + taille <= 5 MB)
@@ -90,32 +105,47 @@ export function ProductImageUploader({
           continue;
         }
 
-        setCurrentFileName(file.name);
+        setCurrentFileName(`Photo ${i + 1}/${filesToProcess.length} : ${file.name}`);
         setCurrentStatus("uploading");
         setCurrentProgress(0);
 
         try {
-          const sortOrder = serverImages.length;
+          const sortOrder = currentImages.length;
           const attached = await uploadImage({
             file,
             sortOrder,
+            onProgress: (pct) => {
+              setCurrentProgress(pct);
+            },
+            onStatusChange: (st) => {
+              setCurrentStatus(st);
+            },
           });
 
-          const updated = [...serverImages, attached];
-          setServerImages(updated);
-          onImagesChange?.(updated);
+          currentImages = [...currentImages, attached];
+          setServerImages(currentImages);
+          onImagesChange?.(currentImages);
           setCurrentStatus("completed");
+          setCurrentProgress(100);
         } catch (err) {
           setCurrentStatus("error");
           setGeneralError(getHumanUploadErrorMessage(err));
           break;
         }
       }
+
+      // Masquer la barre de progression après 2.5 secondes si tous les envois ont réussi
+      setTimeout(() => {
+        setCurrentStatus((prev) => (prev === "completed" ? "idle" : prev));
+        setCurrentProgress(0);
+      }, 2500);
     } else {
       // Mode staging local (avant que le produit ne soit créé)
       const validPending: Array<{ file: File; previewUrl: string }> = [];
+      const slotsForPending = Math.max(0, MAX_PRODUCT_IMAGES - pendingFiles.length);
+      const filesToStage = filesToProcess.slice(0, slotsForPending);
 
-      for (const file of filesToProcess) {
+      for (const file of filesToStage) {
         const validation = validateImageFile(file);
         if (!validation.valid) {
           setGeneralError(validation.error || "Fichier invalide.");
@@ -127,7 +157,7 @@ export function ProductImageUploader({
         });
       }
 
-      const updatedPending = [...pendingFiles, ...validPending];
+      const updatedPending = [...pendingFiles, ...validPending].slice(0, MAX_PRODUCT_IMAGES);
       setPendingFiles(updatedPending);
       onPendingFilesChange?.(updatedPending.map((p) => p.file));
     }
@@ -138,6 +168,7 @@ export function ProductImageUploader({
    */
   const handleDelete = async (index: number, id?: string) => {
     setGeneralError(null);
+    setGeneralNotice(null);
 
     if (productId && id) {
       try {
@@ -289,6 +320,14 @@ export function ProductImageUploader({
         errorMessage={generalError}
         fileName={currentFileName}
       />
+
+      {/* Information / avertissement sur la sélection (surplus ignoré) */}
+      {generalNotice && (
+        <div className="alert alert-info text-xs rounded-xl py-2.5 flex items-center gap-2 bg-info/10 text-info border border-info/20">
+          <Info className="w-4 h-4 flex-shrink-0" />
+          <span>{generalNotice}</span>
+        </div>
+      )}
 
       {/* Erreur générale */}
       {generalError && currentStatus !== "error" && (

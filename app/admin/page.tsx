@@ -18,6 +18,7 @@ import {
   Ban,
   RotateCw,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { adminService } from "@/services/admin.service";
 import { boutiqueService } from "@/services/boutique.service";
@@ -32,11 +33,12 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const { isAuthenticated, isSuperAdmin, isLoading: authLoading } = useAuth();
 
-  // Tabs: 'pending' | 'shops' | 'products' | 'system'
-  const [activeTab, setActiveTab] = useState<"pending" | "shops" | "products" | "system">("pending");
+  // Tabs: 'pending' | 'rejected' | 'shops' | 'products' | 'system'
+  const [activeTab, setActiveTab] = useState<"pending" | "rejected" | "shops" | "products" | "system">("pending");
 
   // Data states
   const [pendingShops, setPendingShops] = useState<Shop[]>([]);
+  const [rejectedShops, setRejectedShops] = useState<Shop[]>([]);
   const [allShops, setAllShops] = useState<Shop[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
 
@@ -87,11 +89,44 @@ export default function AdminDashboardPage() {
       }
       if (shopsRes.status === "fulfilled") setAllShops(shopsRes.value);
       if (prodsRes.status === "fulfilled") setAllProducts(prodsRes.value);
+
+      // Charger les boutiques rejetées persistées et synchroniser
+      try {
+        const stored = typeof window !== "undefined" ? localStorage.getItem("axium_rejected_shops") : null;
+        const parsed: Shop[] = stored ? JSON.parse(stored) : [];
+        const apiRejected = shopsRes.status === "fulfilled" ? shopsRes.value.filter((s) => s.status === "REJECTED") : [];
+        const merged = new Map<string, Shop>();
+        parsed.forEach((s) => merged.set(s.id, s));
+        apiRejected.forEach((s) => merged.set(s.id, s));
+        setRejectedShops(Array.from(merged.values()));
+      } catch (e) {
+        console.error("Erreur de lecture des boutiques rejetées", e);
+      }
     } catch (err: any) {
       showToast("error", err?.message || "Erreur de chargement des données.");
     } finally {
       setLoading(false);
     }
+  };
+
+  const saveRejectedShop = (shop: Shop) => {
+    setRejectedShops((prev) => {
+      const updated = [shop, ...prev.filter((s) => s.id !== shop.id)];
+      try {
+        localStorage.setItem("axium_rejected_shops", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const removeRejectedShop = (shopId: string) => {
+    setRejectedShops((prev) => {
+      const updated = prev.filter((s) => s.id !== shopId);
+      try {
+        localStorage.setItem("axium_rejected_shops", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
   };
 
   useEffect(() => {
@@ -137,6 +172,7 @@ export default function AdminDashboardPage() {
       }
 
       showToast("success", `La boutique "${approveModalShop.name}" a été approuvée avec succès.`);
+      removeRejectedShop(approveModalShop.id);
       setApproveModalShop(null);
       await loadAdminData();
     } catch (err: any) {
@@ -151,7 +187,16 @@ export default function AdminDashboardPage() {
     if (!rejectModalShop || !rejectionReason.trim()) return;
     setActionLoadingId(`reject-${rejectModalShop.id}`);
     try {
-      await adminService.rejectShop(rejectModalShop.id, rejectionReason.trim());
+      const rejectedResult = await adminService.rejectShop(rejectModalShop.id, rejectionReason.trim());
+
+      const rejectedShopData: Shop = {
+        ...rejectModalShop,
+        ...(rejectedResult || {}),
+        status: "REJECTED",
+        rejection_reason: rejectionReason.trim(),
+        updated_at: new Date().toISOString(),
+      };
+      saveRejectedShop(rejectedShopData);
 
       // Rejeter également les doublons associés
       const duplicates = pendingShops.filter(
@@ -276,6 +321,47 @@ export default function AdminDashboardPage() {
     );
   }
 
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+
+  const filteredPendingShops = pendingShops.filter((s) => {
+    if (!normalizedSearch) return true;
+    return (
+      s.name?.toLowerCase().includes(normalizedSearch) ||
+      s.slug?.toLowerCase().includes(normalizedSearch) ||
+      s.description?.toLowerCase().includes(normalizedSearch)
+    );
+  });
+
+  const filteredRejectedShops = rejectedShops.filter((s) => {
+    if (!normalizedSearch) return true;
+    return (
+      s.name?.toLowerCase().includes(normalizedSearch) ||
+      s.slug?.toLowerCase().includes(normalizedSearch) ||
+      s.rejection_reason?.toLowerCase().includes(normalizedSearch)
+    );
+  });
+
+  const filteredAllShops = allShops.filter((s) => {
+    if (!normalizedSearch) return true;
+    return (
+      s.name?.toLowerCase().includes(normalizedSearch) ||
+      s.slug?.toLowerCase().includes(normalizedSearch) ||
+      s.description?.toLowerCase().includes(normalizedSearch) ||
+      s.status?.toLowerCase().includes(normalizedSearch)
+    );
+  });
+
+  const filteredAllProducts = allProducts.filter((p) => {
+    if (!normalizedSearch) return true;
+    return (
+      p.name?.toLowerCase().includes(normalizedSearch) ||
+      p.slug?.toLowerCase().includes(normalizedSearch) ||
+      p.shop_name?.toLowerCase().includes(normalizedSearch) ||
+      p.category_name?.toLowerCase().includes(normalizedSearch) ||
+      (p.blocked_reason && p.blocked_reason.toLowerCase().includes(normalizedSearch))
+    );
+  });
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
       {/* Toast Notification */}
@@ -336,52 +422,97 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Navigation par Onglets */}
-      <div className="flex items-center gap-2 border-b border-base-200 overflow-x-auto pb-1 no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setActiveTab("pending")}
-          className={`btn btn-sm rounded-xl text-xs font-semibold relative ${
-            activeTab === "pending" ? "btn-primary" : "btn-ghost"
-          }`}
-        >
-          En attente de validation
-          {pendingShops.length > 0 && (
-            <span className="badge badge-error badge-xs ml-1 font-bold text-white">
-              {pendingShops.length}
-            </span>
-          )}
-        </button>
+      {/* Navigation par Onglets & Barre de recherche */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-base-200 pb-3">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setActiveTab("pending")}
+            className={`btn btn-sm rounded-xl text-xs font-semibold relative ${
+              activeTab === "pending" ? "btn-primary" : "btn-ghost"
+            }`}
+          >
+            En attente de validation
+            {pendingShops.length > 0 && (
+              <span className="badge badge-error badge-xs ml-1 font-bold text-white">
+                {pendingShops.length}
+              </span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("shops")}
-          className={`btn btn-sm rounded-xl text-xs font-semibold ${
-            activeTab === "shops" ? "btn-primary" : "btn-ghost"
-          }`}
-        >
-          Toutes les boutiques ({allShops.length})
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("rejected")}
+            className={`btn btn-sm rounded-xl text-xs font-semibold relative ${
+              activeTab === "rejected" ? "btn-primary" : "btn-ghost"
+            }`}
+          >
+            Boutiques rejetées
+            {rejectedShops.length > 0 && (
+              <span className="badge badge-error badge-xs ml-1 font-bold text-white">
+                {rejectedShops.length}
+              </span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("products")}
-          className={`btn btn-sm rounded-xl text-xs font-semibold ${
-            activeTab === "products" ? "btn-primary" : "btn-ghost"
-          }`}
-        >
-          Articles & Modération ({allProducts.length})
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("shops")}
+            className={`btn btn-sm rounded-xl text-xs font-semibold ${
+              activeTab === "shops" ? "btn-primary" : "btn-ghost"
+            }`}
+          >
+            Toutes les boutiques ({allShops.length})
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("system")}
-          className={`btn btn-sm rounded-xl text-xs font-semibold ${
-            activeTab === "system" ? "btn-primary" : "btn-ghost"
-          }`}
-        >
-          État système & santé
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("products")}
+            className={`btn btn-sm rounded-xl text-xs font-semibold ${
+              activeTab === "products" ? "btn-primary" : "btn-ghost"
+            }`}
+          >
+            Articles & Modération ({allProducts.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("system")}
+            className={`btn btn-sm rounded-xl text-xs font-semibold ${
+              activeTab === "system" ? "btn-primary" : "btn-ghost"
+            }`}
+          >
+            État système & santé
+          </button>
+        </div>
+
+        {/* Barre de Recherche Admin */}
+        {activeTab !== "system" && (
+          <div className="relative w-full lg:w-72 flex-shrink-0">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={
+                activeTab === "products"
+                  ? "Rechercher un article..."
+                  : "Rechercher une boutique..."
+              }
+              className="input input-sm input-bordered w-full pl-8 pr-8 rounded-xl text-xs bg-base-100 placeholder:text-base-content/40 focus:border-primary focus:outline-none"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-base-content/40 hover:text-base-content p-0.5"
+                title="Effacer la recherche"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── 1. BOUTIQUES EN ATTENTE DE VALIDATION ────────────────────── */}
@@ -402,6 +533,14 @@ export default function AdminDashboardPage() {
                 Toutes les boutiques créées ont été examinées par l&apos;équipe.
               </p>
             </div>
+          ) : filteredPendingShops.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl bg-base-100 border border-base-200 space-y-2">
+              <Search className="w-10 h-10 text-base-content/30 mx-auto" />
+              <h3 className="font-bold text-base">Aucun résultat</h3>
+              <p className="text-xs text-base-content/60">
+                Aucune boutique en attente ne correspond à &quot;{searchTerm}&quot;.
+              </p>
+            </div>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-base-200 bg-base-100">
               <table className="table table-sm">
@@ -414,7 +553,7 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pendingShops.map((shop) => (
+                  {filteredPendingShops.map((shop) => (
                     <tr key={shop.id} className="hover:bg-base-200/30">
                       <td>
                         <div className="flex items-center gap-3">
@@ -443,7 +582,7 @@ export default function AdminDashboardPage() {
                         {formatDate(shop.created_at)}
                       </td>
                       <td>
-                        <span className="badge badge-warning badge-xs text-[10px] font-semibold">
+                        <span className="badge badge-warning badge-sm text-xs font-semibold whitespace-nowrap">
                           En attente
                         </span>
                       </td>
@@ -483,26 +622,146 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* ── 2. TOUTES LES BOUTIQUES ──────────────────────────────────── */}
+      {/* ── 2. BOUTIQUES REJETÉES ────────────────────────────────────── */}
+      {activeTab === "rejected" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold">Boutiques rejetées</h2>
+              <p className="text-xs text-base-content/60">
+                Historique des demandes d&apos;inscription refusées par l&apos;administration avec le motif de refus.
+              </p>
+            </div>
+            <span className="text-xs text-base-content/60 font-medium">
+              {rejectedShops.length} boutique{rejectedShops.length > 1 ? "s" : ""}
+            </span>
+          </div>
+
+          {rejectedShops.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl bg-base-100 border border-base-200 space-y-2">
+              <CheckCircle2 className="w-12 h-12 text-success mx-auto" />
+              <h3 className="font-bold text-base">Aucune boutique rejetée</h3>
+              <p className="text-xs text-base-content/60">
+                Toutes les boutiques examinées ont été validées ou sont en cours de traitement.
+              </p>
+            </div>
+          ) : filteredRejectedShops.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl bg-base-100 border border-base-200 space-y-2">
+              <Search className="w-10 h-10 text-base-content/30 mx-auto" />
+              <h3 className="font-bold text-base">Aucun résultat</h3>
+              <p className="text-xs text-base-content/60">
+                Aucune boutique rejetée ne correspond à &quot;{searchTerm}&quot;.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-base-200 bg-base-100">
+              <table className="table table-sm">
+                <thead>
+                  <tr className="bg-base-200/50 text-xs">
+                    <th>Boutique</th>
+                    <th>Date</th>
+                    <th>Statut</th>
+                    <th>Motif du rejet</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRejectedShops.map((shop) => (
+                    <tr key={shop.id} className="hover:bg-base-200/30">
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-base-200 overflow-hidden flex-shrink-0">
+                            {shop.logo_url ? (
+                              <img
+                                src={shop.logo_url}
+                                alt={shop.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-primary">
+                                <Store className="w-5 h-5" />
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-bold text-sm">{shop.name}</div>
+                            <div className="text-xs text-base-content/50 truncate max-w-xs">
+                              {shop.description || "Aucune description fournie"}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-xs text-base-content/70 whitespace-nowrap">
+                        {formatDate(shop.updated_at || shop.created_at)}
+                      </td>
+                      <td>
+                        <span className="badge badge-error badge-sm text-xs font-semibold text-white whitespace-nowrap">
+                          Rejetée
+                        </span>
+                      </td>
+                      <td>
+                        <div className="max-w-md">
+                          <p className="text-xs text-error font-medium bg-error/10 border border-error/20 rounded-lg px-2.5 py-1.5 inline-block">
+                            {shop.rejection_reason || "Aucun motif spécifié"}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setApproveModalShop(shop);
+                              setApproveDurationMonths(6);
+                            }}
+                            className="btn btn-success btn-xs text-white rounded-lg gap-1 font-semibold"
+                            title="Réexaminer et approuver cette boutique"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Réexaminer</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── 3. TOUTES LES BOUTIQUES ──────────────────────────────────── */}
       {activeTab === "shops" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold">Catalogue complet des boutiques</h2>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-base-200 bg-base-100">
-            <table className="table table-sm">
-              <thead>
-                <tr className="bg-base-200/50 text-xs">
-                  <th>Boutique</th>
-                  <th>Statut</th>
-                  <th>Expiration</th>
-                  <th>Créée le</th>
-                  <th className="text-right">Actions admin</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allShops.map((shop) => {
+          {filteredAllShops.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl bg-base-100 border border-base-200 space-y-2">
+              <Search className="w-10 h-10 text-base-content/30 mx-auto" />
+              <h3 className="font-bold text-base">Aucune boutique trouvée</h3>
+              <p className="text-xs text-base-content/60">
+                {searchTerm
+                  ? `Aucun résultat pour "${searchTerm}".`
+                  : "Aucune boutique enregistrée pour le moment."}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-base-200 bg-base-100">
+              <table className="table table-sm">
+                <thead>
+                  <tr className="bg-base-200/50 text-xs">
+                    <th>Boutique</th>
+                    <th>Statut</th>
+                    <th>Expiration</th>
+                    <th>Créée le</th>
+                    <th className="text-right">Actions admin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAllShops.map((shop) => {
                   const statusInfo = getShopStatusInfo(shop.status);
                   const isActionLoading =
                     actionLoadingId === `suspend-${shop.id}` ||
@@ -526,7 +785,7 @@ export default function AdminDashboardPage() {
                         </div>
                       </td>
                       <td>
-                        <span className={`badge badge-xs text-[10px] font-semibold ${statusInfo.badgeClass}`}>
+                        <span className={`badge badge-sm text-xs font-semibold whitespace-nowrap ${statusInfo.badgeClass}`}>
                           {statusInfo.label}
                         </span>
                       </td>
@@ -590,8 +849,9 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+    )}
 
       {/* ── 3. MODÉRATION DES ARTICLES ───────────────────────────────── */}
       {activeTab === "products" && (
@@ -600,20 +860,31 @@ export default function AdminDashboardPage() {
             <h2 className="text-lg font-bold">Modération des articles en vente</h2>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-base-200 bg-base-100">
-            <table className="table table-sm">
-              <thead>
-                <tr className="bg-base-200/50 text-xs">
-                  <th>Article</th>
-                  <th>Prix</th>
-                  <th>Statut</th>
-                  <th>Bloqué</th>
-                  <th className="text-right">Actions modération</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allProducts.map((prod) => {
-                  const statusInfo = getProductStatusInfo(prod.status);
+          {filteredAllProducts.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl bg-base-100 border border-base-200 space-y-2">
+              <Search className="w-10 h-10 text-base-content/30 mx-auto" />
+              <h3 className="font-bold text-base">Aucun article trouvé</h3>
+              <p className="text-xs text-base-content/60">
+                {searchTerm
+                  ? `Aucun article ne correspond à "${searchTerm}".`
+                  : "Aucun article disponible pour la modération."}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-base-200 bg-base-100">
+              <table className="table table-sm">
+                <thead>
+                  <tr className="bg-base-200/50 text-xs">
+                    <th>Article</th>
+                    <th>Prix</th>
+                    <th>Statut</th>
+                    <th>Bloqué</th>
+                    <th className="text-right">Actions modération</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAllProducts.map((prod) => {
+                  const statusInfo = getProductStatusInfo(prod.status || (prod.is_blocked ? "ARCHIVED" : "ACTIVE"));
 
                   return (
                     <tr key={prod.id} className="hover:bg-base-200/30">
@@ -632,21 +903,33 @@ export default function AdminDashboardPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="font-bold text-xs tabular-nums">
+                      <td className="font-bold text-xs tabular-nums whitespace-nowrap">
                         {formatPrice(prod.price, prod.currency)}
                       </td>
                       <td>
-                        <span className={`badge badge-xs text-[10px] font-semibold ${statusInfo.badgeClass}`}>
+                        <span className={`badge badge-sm text-xs font-semibold whitespace-nowrap ${statusInfo.badgeClass}`}>
                           {statusInfo.label}
                         </span>
                       </td>
                       <td>
                         {prod.is_blocked ? (
-                          <span className="badge badge-error badge-xs text-white">
-                            Bloqué : {prod.blocked_reason || "Non spécifié"}
-                          </span>
+                          <div className="flex flex-col gap-1 max-w-[200px]">
+                            <span className="badge badge-error badge-sm text-xs font-bold text-white whitespace-nowrap w-fit">
+                              Bloqué
+                            </span>
+                            {prod.blocked_reason && (
+                              <span
+                                className="text-[11px] text-error font-medium line-clamp-2 leading-tight"
+                                title={prod.blocked_reason}
+                              >
+                                {prod.blocked_reason}
+                              </span>
+                            )}
+                          </div>
                         ) : (
-                          <span className="badge badge-success badge-xs text-white">Non</span>
+                          <span className="badge badge-success/20 text-success border border-success/30 badge-sm text-xs font-semibold whitespace-nowrap">
+                            Non
+                          </span>
                         )}
                       </td>
                       <td className="text-right">
@@ -680,8 +963,9 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+    )}
 
       {/* ── 4. ÉTAT DU SYSTÈME & SANTÉ ───────────────────────────────── */}
       {activeTab === "system" && (

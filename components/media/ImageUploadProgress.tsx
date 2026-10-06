@@ -71,18 +71,26 @@ export function ImageUploadProgress({
         </div>
 
         {fileName && (
-          <span className="text-[11px] opacity-60 truncate max-w-[120px]">
+          <span className="text-[11px] opacity-70 truncate max-w-[180px] sm:max-w-xs font-mono">
             {fileName}
           </span>
         )}
       </div>
 
       {isWorking && (
-        <div className="w-full bg-base-300 rounded-full h-1.5 overflow-hidden">
-          <div
-            className="bg-primary h-full transition-all duration-200 ease-out"
-            style={{ width: `${status === "saving" ? 95 : progress}%` }}
-          />
+        <div className="space-y-1.5 pt-0.5">
+          <div className="w-full bg-base-300 rounded-full h-2 overflow-hidden shadow-inner">
+            <div
+              className="bg-primary h-full transition-all duration-150 ease-out rounded-full"
+              style={{ width: `${Math.min(100, Math.max(0, status === "saving" ? 95 : progress))}%` }}
+            />
+          </div>
+          <div className="flex justify-between items-center text-[11px] text-base-content/60 font-semibold px-0.5">
+            <span>Progression du téléversement</span>
+            <span className="text-primary font-bold tabular-nums">
+              {status === "saving" ? "95%" : `${progress}%`}
+            </span>
+          </div>
         </div>
       )}
     </div>
