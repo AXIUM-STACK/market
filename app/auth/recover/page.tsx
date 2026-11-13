@@ -162,7 +162,7 @@ export default function RecoverPage() {
               </p>
 
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`}
+                href={`https://wa.me/243900163658?text=${encodeURIComponent(whatsappMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-primary rounded-xl w-full flex items-center justify-center gap-2 font-bold"
