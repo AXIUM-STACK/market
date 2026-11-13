@@ -17,7 +17,7 @@ import type { ApiErrorResponse } from "@/types/api.types";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const TARGET_API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://axium-market-api.onrender.com";
+  process.env.NEXT_PUBLIC_API_URL || "https://axium-market-api-ziv2-puce.vercel.app";
 
 // En environnement navigateur, passer par /api-proxy pour contourner les limitations CORS
 const API_BASE_URL =

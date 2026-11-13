@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const TARGET_API = (
-  process.env.NEXT_PUBLIC_API_URL || "https://axium-market-api.onrender.com"
+  process.env.NEXT_PUBLIC_API_URL || "https://axium-market-api-ziv2-puce.vercel.app"
 ).replace(/\/+$/, "");
 
 async function proxyHandler(

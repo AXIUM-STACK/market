@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "axium-market-api.onrender.com",
+        hostname: "axium-market-api-ziv2-puce.vercel.app",
       },
       {
         protocol: "https",
