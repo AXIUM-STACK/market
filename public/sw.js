@@ -128,6 +128,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // 1b. En développement local, ne pas intercepter pour éviter les désynchronisations de cache Next.js
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+    return;
+  }
+
   // 2. Ne jamais intercepter les protocoles non standards (chrome-extension, etc.)
   if (!url.protocol.startsWith("http")) {
     return;

@@ -80,6 +80,7 @@ export default function RootLayout({
       lang="fr"
       data-theme="axiumarket"
       className={`${montserrat.variable} h-full`}
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col antialiased bg-base-100 text-base-content font-sans">
         <QueryProvider>

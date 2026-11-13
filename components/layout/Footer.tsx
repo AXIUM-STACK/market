@@ -42,7 +42,7 @@ export function Footer() {
             </p>
 
             {/* Indicateur de statut API */}
-            {/* <div className="pt-2">
+            <div className="pt-2">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-base-100 border border-base-300 text-xs text-base-content/75">
                 <span
                   className={`w-2 h-2 rounded-full ${
@@ -59,7 +59,7 @@ export function Footer() {
                     : "API Hors-ligne"}
                 </span>
               </div>
-            </div> */}
+            </div>
           </div>
 
           <div>
@@ -120,11 +120,20 @@ export function Footer() {
             <p className="text-xs text-base-content/60 leading-relaxed mb-3">
               Propulsé par une API haute performance. Transactions directes et sécurisées avec les marchands vérifiés via WhatsApp.
             </p>
+            <a
+              href="/api-proxy/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-primary font-medium hover:underline"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Consulter la documentation API (/docs)</span>
+            </a>
           </div>
         </div>
 
         <div className="border-t border-base-200 mt-8 pt-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-base-content/60">
-          <p>© {new Date().getFullYear()} AXIUMarket. Tous droits réservés.</p>
+          <p suppressHydrationWarning>© {new Date().getFullYear()} AXIUMarket. Tous droits réservés.</p>
           <p className="text-xs">Commerce local & digitalisé</p>
         </div>
       </div>

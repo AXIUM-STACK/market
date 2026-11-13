@@ -55,6 +55,25 @@ export function PwaManager() {
       return;
     }
 
+    // En environnement de développement, désactiver et nettoyer le Service Worker pour éviter les conflits de cache HMR et erreurs d'hydratation
+    if (process.env.NODE_ENV === "development") {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        for (const registration of registrations) {
+          registration.unregister();
+        }
+      });
+      if ("caches" in window) {
+        caches.keys().then((names) => {
+          for (const name of names) {
+            if (name.startsWith("axiumarket-")) {
+              caches.delete(name);
+            }
+          }
+        });
+      }
+      return;
+    }
+
     let refreshing = false;
 
     // Détection d'un rechargement provoqué par skipWaiting

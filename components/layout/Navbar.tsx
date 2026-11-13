@@ -10,6 +10,7 @@ import {
   Heart,
   ShieldCheck,
   LayoutDashboard,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
@@ -73,6 +74,18 @@ export function Navbar() {
             aria-label="Rechercher des produits, boutiques ou vendeurs"
           >
             <Search className="w-5 h-5" />
+          </Link>
+
+          {/* Voir les marchands */}
+          <Link
+            href="/marchands"
+            className={`btn btn-ghost btn-circle btn-sm sm:btn-md text-base-content/80 ${
+              pathname.startsWith("/marchands") ? "text-primary bg-primary/10" : ""
+            }`}
+            aria-label="Voir les marchands"
+            title="Voir les marchands"
+          >
+            <Users className="w-5 h-5" />
           </Link>
 
           {/* Lien Admin si super admin */}

@@ -42,6 +42,19 @@ import { ShopCoverUploader } from "@/components/shops/ShopCoverUploader";
 import { ProductImageUploader, type ProductImageUploaderRef } from "@/components/products/ProductImageUploader";
 import { Button, Input, LoadingSpinner } from "@/components/ui";
 
+const COUNTRY_CODES = [
+  { code: "+243", label: "+243 (RDC)" },
+  { code: "+242", label: "+242 (Congo)" },
+  { code: "+250", label: "+250 (Rwanda)" },
+  { code: "+257", label: "+257 (Burundi)" },
+  { code: "+256", label: "+256 (Ouganda)" },
+  { code: "+255", label: "+255 (Tanzanie)" },
+  { code: "+254", label: "+254 (Kenya)" },
+  { code: "+236", label: "+236 (RCA)" },
+  { code: "+260", label: "+260 (Zambie)" },
+  { code: "+244", label: "+244 (Angola)" },
+];
+
 export default function DashboardPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading, logout, refreshUser } = useAuth();
@@ -102,7 +115,8 @@ export default function DashboardPage() {
   };
 
   // État formulaire profil marchand
-  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [whatsappCountryCode, setWhatsappCountryCode] = useState("+243");
+  const [whatsappRawNumber, setWhatsappRawNumber] = useState("");
   const [bio, setBio] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [merchantSubmitting, setMerchantSubmitting] = useState(false);
@@ -121,7 +135,15 @@ export default function DashboardPage() {
       setDisplayName(user.display_name || "");
 
       if (user?.merchant_profile) {
-        setWhatsappNumber(user.merchant_profile.whatsapp_number || "");
+        const phone = user.merchant_profile.whatsapp_number || "";
+        const matched = COUNTRY_CODES.find((c) => phone.startsWith(c.code));
+        if (matched) {
+          setWhatsappCountryCode(matched.code);
+          setWhatsappRawNumber(phone.slice(matched.code.length));
+        } else {
+          setWhatsappCountryCode("+243");
+          setWhatsappRawNumber(phone.replace(/^\+243/, ""));
+        }
         setBio(user.merchant_profile.bio || "");
 
         // Chargement parallèle des statistiques, boutiques et produits du marchand
@@ -163,9 +185,18 @@ export default function DashboardPage() {
     setMerchantError(null);
     setMerchantSuccess(null);
 
+    // Nettoyer le numéro : supprimer les caractères non numériques et le zéro initial si présent (ex: 0900163658 -> 900163658)
+    const cleanedDigits = whatsappRawNumber.replace(/\D/g, "").replace(/^0+/, "");
+    if (!cleanedDigits) {
+      setMerchantError("Veuillez renseigner un numéro WhatsApp valide.");
+      setMerchantSubmitting(false);
+      return;
+    }
+    const formattedWhatsApp = `${whatsappCountryCode}${cleanedDigits}`;
+
     try {
       await merchantService.upsertProfile({
-        whatsapp_number: whatsappNumber.trim(),
+        whatsapp_number: formattedWhatsApp,
         bio: bio.trim(),
       });
 
@@ -260,8 +291,8 @@ export default function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
       {/* ── EN-TÊTE DASHBOARD ────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-base-200 pb-6">
-        <div className="flex items-center gap-4">
+      <div className="flex items-center justify-between gap-3 sm:gap-4 border-b border-base-200 pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <AvatarUploader
             currentAvatarUrl={profile?.avatar_url}
             onAvatarUpdated={async () => {
@@ -271,9 +302,9 @@ export default function DashboardPage() {
             size="md"
           />
 
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-black text-base-content tracking-tight">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-3xl font-black text-base-content tracking-tight truncate">
                 {profile?.display_name || profile?.username}
               </h1>
               {isMerchant && (
@@ -283,13 +314,13 @@ export default function DashboardPage() {
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-base-content/60">
+            <p className="text-xs sm:text-sm text-base-content/60 truncate">
               @{profile?.username} · Membre depuis {formatDate(profile?.created_at)}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           {isMerchant && (
             <>
               <Link
@@ -322,7 +353,7 @@ export default function DashboardPage() {
 
       {/* ── SI PAS ENCORE MARCHAND : ONBOARDING ────────────────────────── */}
       {!isMerchant && (
-        <div className="card bg-gradient-to-br from-emerald-600/10 via-base-100 to-base-200 border-2 border-emerald-600/20 p-6 sm:p-8 rounded-3xl shadow-sm space-y-6">
+        <div className="card bg-gradient-to-br from-emerald-600/10 via-base-100 to-base-200 border-2 border-emerald-600/20 p-4 sm:p-8 rounded-2xl sm:rounded-3xl shadow-sm space-y-5 sm:space-y-6">
           <div className="max-w-xl space-y-2">
             <span className="badge badge-accent badge-sm font-bold">Étape suivante</span>
             <h2 className="text-xl sm:text-2xl font-black text-base-content">
@@ -333,22 +364,48 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <form onSubmit={handleMerchantSubmit} className="max-w-md space-y-4">
+          <form onSubmit={handleMerchantSubmit} className="max-w-md w-full space-y-4">
             {merchantError && (
               <div className="alert alert-error text-xs rounded-xl py-2 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4" />
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{merchantError}</span>
               </div>
             )}
 
-            <Input
-              label="Numéro WhatsApp commercial (format international)"
-              type="text"
-              placeholder="+243812345678"
-              value={whatsappNumber}
-              onChange={(e) => setWhatsappNumber(e.target.value)}
-              required
-            />
+            <div className="form-control w-full">
+              <label className="label py-1.5" htmlFor="merchant-whatsapp">
+                <span className="label-text font-medium text-sm text-base-content/80">
+                  Numéro WhatsApp commercial
+                </span>
+              </label>
+              <div className="flex gap-2 w-full">
+                <select
+                  value={whatsappCountryCode}
+                  onChange={(e) => setWhatsappCountryCode(e.target.value)}
+                  disabled={merchantSubmitting}
+                  className="select select-bordered w-2/5 sm:w-36 text-sm font-semibold focus:select-primary px-2.5"
+                  aria-label="Indicatif pays"
+                >
+                  {COUNTRY_CODES.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  id="merchant-whatsapp"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="Ex: 900163658 ou 0900163658"
+                  value={whatsappRawNumber}
+                  onChange={(e) => setWhatsappRawNumber(e.target.value)}
+                  disabled={merchantSubmitting}
+                  className="input input-bordered w-4/5 flex-1 text-base focus:input-primary min-w-0"
+                  required
+                />
+              </div>
+            </div>
 
             <div className="space-y-1">
               <label className="text-xs font-semibold text-base-content/80">
@@ -367,7 +424,7 @@ export default function DashboardPage() {
               type="submit"
               variant="primary"
               isLoading={merchantSubmitting}
-              className="rounded-xl font-bold"
+              className="rounded-xl font-bold w-full sm:w-auto"
             >
               Activer mon profil marchand
             </Button>
@@ -887,14 +944,45 @@ export default function DashboardPage() {
                   required
                 />
 
-                <Input
-                  label="Numéro WhatsApp commercial"
-                  type="text"
-                  placeholder="+243812345678"
-                  value={whatsappNumber}
-                  onChange={(e) => setWhatsappNumber(e.target.value)}
-                  required
-                />
+                <div className="form-control w-full">
+                  <label className="label py-1.5" htmlFor="settings-whatsapp">
+                    <span className="label-text font-medium text-sm text-base-content/80">
+                      Numéro WhatsApp commercial
+                    </span>
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2 w-full">
+                    <select
+                      value={whatsappCountryCode}
+                      onChange={(e) => setWhatsappCountryCode(e.target.value)}
+                      disabled={merchantSubmitting}
+                      className="select select-bordered w-full sm:w-36 text-sm font-semibold focus:select-primary px-2.5"
+                      aria-label="Indicatif pays"
+                    >
+                      {COUNTRY_CODES.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      id="settings-whatsapp"
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="Ex: 900163658 ou 0900163658"
+                      value={whatsappRawNumber}
+                      onChange={(e) => setWhatsappRawNumber(e.target.value)}
+                      disabled={merchantSubmitting}
+                      className="input input-bordered w-full flex-1 text-base focus:input-primary min-w-0"
+                      required
+                    />
+                  </div>
+                  <div className="py-1 px-0.5">
+                    <span className="text-base-content/60 text-xs block whitespace-normal break-words leading-tight">
+                      Format accepté : avec ou sans 0 initial (ex: 900163658 ou 0900163658)
+                    </span>
+                  </div>
+                </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-base-content/80">

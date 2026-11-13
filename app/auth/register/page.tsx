@@ -112,7 +112,7 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
-              label="Nom complet ou nom de votre boutique"
+              label="Nom de votre boutique"
               type="text"
               placeholder="Ex: Aaron Tech Store"
               value={displayName}
@@ -122,7 +122,7 @@ export default function RegisterPage() {
             />
 
             <Input
-              label="Identifiant unique (username)"
+              label="Nom d'utilisateur (username)"
               type="text"
               placeholder="Ex: aarontech"
               value={username}
