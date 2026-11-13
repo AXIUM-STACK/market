@@ -106,12 +106,12 @@ export default function RecoverPage() {
                     Numéro WhatsApp ou Téléphone lié
                   </span>
                 </label>
-                <div className="flex flex-col sm:flex-row gap-2 w-full">
+                <div className="flex gap-2 w-full">
                   <select
                     value={countryCode}
                     onChange={(e) => setCountryCode(e.target.value)}
                     disabled={isLoading}
-                    className="select select-bordered w-full sm:w-36 text-sm font-semibold focus:select-primary px-2.5"
+                    className="select select-bordered w-2/5 sm:w-36 text-sm font-semibold focus:select-primary px-2.5"
                     aria-label="Indicatif pays"
                   >
                     {COUNTRY_CODES.map((item) => (
@@ -129,13 +129,8 @@ export default function RecoverPage() {
                     value={phoneNumber}
                     onChange={(e) => setPhoneNumber(e.target.value)}
                     disabled={isLoading}
-                    className="input input-bordered w-full flex-1 text-base focus:input-primary min-w-0"
+                    className="input input-bordered w-4/5 flex-1 text-base focus:input-primary min-w-0"
                   />
-                </div>
-                <div className="py-1 px-0.5">
-                  <span className="text-base-content/60 text-xs block whitespace-normal break-words leading-tight">
-                    Format accepté : avec ou sans 0 initial (ex: 900163658 ou 0900163658)
-                  </span>
                 </div>
               </div>
 
