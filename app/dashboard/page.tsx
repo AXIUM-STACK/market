@@ -291,8 +291,8 @@ export default function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
       {/* ── EN-TÊTE DASHBOARD ────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-3 sm:gap-4 border-b border-base-200 pb-6">
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-base-200 pb-6">
+        <div className="flex items-center gap-4">
           <AvatarUploader
             currentAvatarUrl={profile?.avatar_url}
             onAvatarUpdated={async () => {
@@ -302,9 +302,9 @@ export default function DashboardPage() {
             size="md"
           />
 
-          <div className="min-w-0">
+          <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-3xl font-black text-base-content tracking-tight truncate">
+              <h1 className="text-2xl sm:text-3xl font-black text-base-content tracking-tight">
                 {profile?.display_name || profile?.username}
               </h1>
               {isMerchant && (
@@ -314,13 +314,13 @@ export default function DashboardPage() {
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-base-content/60 truncate">
+            <p className="text-xs sm:text-sm text-base-content/60">
               @{profile?.username} · Membre depuis {formatDate(profile?.created_at)}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2">
           {isMerchant && (
             <>
               <Link
@@ -440,36 +440,32 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab("overview")}
-              className={`btn btn-sm rounded-xl text-xs font-semibold ${
-                activeTab === "overview" ? "btn-primary" : "btn-ghost"
-              }`}
+              className={`btn btn-sm rounded-xl text-xs font-semibold ${activeTab === "overview" ? "btn-primary" : "btn-ghost"
+                }`}
             >
               Vue générale
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("shops")}
-              className={`btn btn-sm rounded-xl text-xs font-semibold ${
-                activeTab === "shops" ? "btn-primary" : "btn-ghost"
-              }`}
+              className={`btn btn-sm rounded-xl text-xs font-semibold ${activeTab === "shops" ? "btn-primary" : "btn-ghost"
+                }`}
             >
               Boutiques ({shops.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("products")}
-              className={`btn btn-sm rounded-xl text-xs font-semibold ${
-                activeTab === "products" ? "btn-primary" : "btn-ghost"
-              }`}
+              className={`btn btn-sm rounded-xl text-xs font-semibold ${activeTab === "products" ? "btn-primary" : "btn-ghost"
+                }`}
             >
               Articles ({products.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("profile")}
-              className={`btn btn-sm rounded-xl text-xs font-semibold ${
-                activeTab === "profile" ? "btn-primary" : "btn-ghost"
-              }`}
+              className={`btn btn-sm rounded-xl text-xs font-semibold ${activeTab === "profile" ? "btn-primary" : "btn-ghost"
+                }`}
             >
               Paramètres profil
             </button>
@@ -847,15 +843,14 @@ export default function DashboardPage() {
                                   value={prod.status || "ACTIVE"}
                                   disabled={actionLoadingId === `status-${prod.id}`}
                                   onChange={(e) => handleUpdateProductStatus(prod.id, e.target.value as ProductStatus)}
-                                  className={`select select-xs rounded-lg text-xs font-semibold cursor-pointer border h-7 min-h-[1.75rem] pl-2 pr-6 ${
-                                    prod.status === "ACTIVE"
+                                  className={`select select-xs rounded-lg text-xs font-semibold cursor-pointer border h-7 min-h-[1.75rem] pl-2 pr-6 ${prod.status === "ACTIVE"
                                       ? "bg-success/15 text-success border-success/30 font-bold"
                                       : prod.status === "OUT_OF_STOCK"
-                                      ? "bg-warning/15 text-warning border-warning/30 font-bold"
-                                      : prod.status === "DRAFT"
-                                      ? "bg-base-200 text-base-content/80 border-base-300"
-                                      : "bg-base-200 text-base-content/60 border-base-300 line-through"
-                                  } focus:outline-none focus:ring-1 focus:ring-primary transition-all whitespace-nowrap`}
+                                        ? "bg-warning/15 text-warning border-warning/30 font-bold"
+                                        : prod.status === "DRAFT"
+                                          ? "bg-base-200 text-base-content/80 border-base-300"
+                                          : "bg-base-200 text-base-content/60 border-base-300 line-through"
+                                    } focus:outline-none focus:ring-1 focus:ring-primary transition-all whitespace-nowrap`}
                                   title="Changer le statut du produit"
                                 >
                                   <option value="ACTIVE" className="bg-base-100 text-base-content font-semibold">En vente</option>
@@ -950,12 +945,12 @@ export default function DashboardPage() {
                       Numéro WhatsApp commercial
                     </span>
                   </label>
-                  <div className="flex flex-col sm:flex-row gap-2 w-full">
+                  <div className="flex gap-2 w-full">
                     <select
                       value={whatsappCountryCode}
                       onChange={(e) => setWhatsappCountryCode(e.target.value)}
                       disabled={merchantSubmitting}
-                      className="select select-bordered w-full sm:w-36 text-sm font-semibold focus:select-primary px-2.5"
+                      className="select select-bordered w-2/5 sm:w-36 text-sm font-semibold focus:select-primary px-2.5"
                       aria-label="Indicatif pays"
                     >
                       {COUNTRY_CODES.map((item) => (
@@ -973,14 +968,9 @@ export default function DashboardPage() {
                       value={whatsappRawNumber}
                       onChange={(e) => setWhatsappRawNumber(e.target.value)}
                       disabled={merchantSubmitting}
-                      className="input input-bordered w-full flex-1 text-base focus:input-primary min-w-0"
+                      className="input input-bordered w-4/5 flex-1 text-base focus:input-primary min-w-0"
                       required
                     />
-                  </div>
-                  <div className="py-1 px-0.5">
-                    <span className="text-base-content/60 text-xs block whitespace-normal break-words leading-tight">
-                      Format accepté : avec ou sans 0 initial (ex: 900163658 ou 0900163658)
-                    </span>
                   </div>
                 </div>
 
