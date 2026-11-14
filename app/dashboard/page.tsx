@@ -135,15 +135,28 @@ export default function DashboardPage() {
       setDisplayName(user.display_name || "");
 
       if (user?.merchant_profile) {
-        const phone = user.merchant_profile.whatsapp_number || "";
-        const matched = COUNTRY_CODES.find((c) => phone.startsWith(c.code));
-        if (matched) {
-          setWhatsappCountryCode(matched.code);
-          setWhatsappRawNumber(phone.slice(matched.code.length));
-        } else {
-          setWhatsappCountryCode("+243");
-          setWhatsappRawNumber(phone.replace(/^\+243/, ""));
+        let phone = (user.merchant_profile.whatsapp_number || "").replace(/[\s\-()]/g, "");
+        let foundCode = "+243";
+        for (const item of COUNTRY_CODES) {
+          const rawPrefix = item.code.replace("+", "");
+          if (phone.startsWith(item.code)) {
+            foundCode = item.code;
+            phone = phone.slice(item.code.length);
+            break;
+          } else if (phone.startsWith(rawPrefix)) {
+            foundCode = item.code;
+            phone = phone.slice(rawPrefix.length);
+            break;
+          }
         }
+        // Retirer tout surplus d'indicatif dupliqué (ex: 243243900... -> 900...)
+        const rawCodeDigits = foundCode.replace("+", "");
+        while (phone.startsWith(rawCodeDigits)) {
+          phone = phone.slice(rawCodeDigits.length);
+        }
+        phone = phone.replace(/^0+/, "");
+        setWhatsappCountryCode(foundCode);
+        setWhatsappRawNumber(phone);
         setBio(user.merchant_profile.bio || "");
 
         // Chargement parallèle des statistiques, boutiques et produits du marchand
@@ -185,8 +198,16 @@ export default function DashboardPage() {
     setMerchantError(null);
     setMerchantSuccess(null);
 
-    // Nettoyer le numéro : supprimer les caractères non numériques et le zéro initial si présent (ex: 0900163658 -> 900163658)
-    const cleanedDigits = whatsappRawNumber.replace(/\D/g, "").replace(/^0+/, "");
+    // Nettoyer le numéro : supprimer les caractères non numériques
+    let cleanedDigits = whatsappRawNumber.replace(/\D/g, "");
+    // Retirer tout surplus d'indicatif si l'utilisateur l'a retapé dans le champ (ex: 243...)
+    const codeDigits = whatsappCountryCode.replace("+", "");
+    while (cleanedDigits.startsWith(codeDigits)) {
+      cleanedDigits = cleanedDigits.slice(codeDigits.length);
+    }
+    // Retirer le zéro initial si présent (ex: 0900163658 -> 900163658)
+    cleanedDigits = cleanedDigits.replace(/^0+/, "");
+
     if (!cleanedDigits) {
       setMerchantError("Veuillez renseigner un numéro WhatsApp valide.");
       setMerchantSubmitting(false);

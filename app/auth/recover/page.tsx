@@ -32,8 +32,13 @@ export default function RecoverPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Nettoyage du numéro : supprimer les espaces, tirets et le 0 initial si présent (ex: 0900163658 -> 900163658)
-    const cleanedDigits = phoneNumber.replace(/\D/g, "").replace(/^0+/, "");
+    // Nettoyage du numéro : supprimer les espaces, tirets, surplus d'indicatif et le 0 initial
+    let cleanedDigits = phoneNumber.replace(/\D/g, "");
+    const codeDigits = countryCode.replace("+", "");
+    while (cleanedDigits.startsWith(codeDigits)) {
+      cleanedDigits = cleanedDigits.slice(codeDigits.length);
+    }
+    cleanedDigits = cleanedDigits.replace(/^0+/, "");
     const formattedPhone = cleanedDigits ? `${countryCode}${cleanedDigits}` : "";
 
     if (!username.trim() && !cleanedDigits) {
