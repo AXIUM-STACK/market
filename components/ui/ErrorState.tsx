@@ -21,7 +21,7 @@ export function ErrorState({
       <div className="w-14 h-14 rounded-full bg-error/10 flex items-center justify-center text-error mb-4">
         <AlertCircle className="w-7 h-7" />
       </div>
-      <h3 className="text-lg font-bold text-base-content mb-1">{title}</h3>
+      <h2 className="text-lg font-bold text-base-content mb-1">{title}</h2>
       <p className="text-sm text-base-content/70 max-w-sm mb-6 leading-relaxed">
         {message}
       </p>

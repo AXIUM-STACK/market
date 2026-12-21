@@ -1,12 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { type Product } from "@/types/api.types";
 import { formatPrice } from "@/utils/format";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
-import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
 import { ImageOff, Store } from "lucide-react";
 import { useState } from "react";
+
+type LegacyProduct = Product & {
+  thumbnail?: Array<{ key?: string }>;
+  categorie?: string;
+  prix?: number | string;
+};
 
 interface ProductCardProps {
   produit: Product;
@@ -14,11 +20,21 @@ interface ProductCardProps {
   showWhatsApp?: boolean;
 }
 
-export function ProductCard({ produit, showWhatsApp = true }: ProductCardProps) {
+export function ProductCard({
+  produit,
+  priority = false,
+}: ProductCardProps) {
   const [imageError, setImageError] = useState(false);
+  const legacy = produit as LegacyProduct;
 
   // Récupération de la première image canonique ou fallback
-  const firstImage = produit.images?.[0]?.url || (produit as any)?.thumbnail?.[0]?.key;
+  const firstImgObj = produit.images?.[0];
+  const firstImage = firstImgObj?.url || legacy.thumbnail?.[0]?.key;
+  const imageAlt =
+    firstImgObj?.alt_text ||
+    (produit.shop_name
+      ? `${produit.name} — ${produit.shop_name}`
+      : produit.name);
   const isOutOfStock =
     produit.status === "OUT_OF_STOCK" ||
     (produit.stock_quantity !== undefined && produit.stock_quantity <= 0);
@@ -33,18 +49,21 @@ export function ProductCard({ produit, showWhatsApp = true }: ProductCardProps) 
     <article className="group relative flex flex-col bg-base-100 rounded-2xl border border-base-300/80 overflow-hidden hover:border-primary/60 hover:shadow-md transition-all duration-200">
       {/* Zone Image */}
       <div className="relative aspect-[4/4] sm:aspect-[4/4.2] w-full bg-base-200/60 overflow-hidden">
-        <Link href={productHref} className="block w-full h-full" aria-label={produit.name}>
+        <Link href={productHref} className="relative block w-full h-full" aria-label={produit.name}>
           {firstImage && !imageError ? (
-            <img
+            <Image
               src={firstImage}
-              alt={produit.name}
-              loading="lazy"
+              alt={imageAlt}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : undefined}
               onError={() => setImageError(true)}
-              className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500 ease-out"
+              className="object-cover object-center group-hover:scale-[1.03] transition-transform duration-500 ease-out"
             />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center text-base-content/30 p-4 text-center">
-              <ImageOff className="w-8 h-8 mb-1.5 opacity-40" />
+              <ImageOff className="w-8 h-8 mb-1.5 opacity-40" aria-hidden="true" />
               <span className="text-[11px] font-medium">Photo à venir</span>
             </div>
           )}
@@ -61,9 +80,9 @@ export function ProductCard({ produit, showWhatsApp = true }: ProductCardProps) 
             <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-md bg-error text-white shadow-xs">
               Épuisé
             </span>
-          ) : produit.category_name || (produit as any).categorie ? (
+          ) : produit.category_name || legacy.categorie ? (
             <span className="inline-block text-[10px] font-medium px-2 py-0.5 rounded-md bg-base-100/90 backdrop-blur-xs text-base-content/85 border border-base-300/60 capitalize shadow-xs">
-              {produit.category_name || (produit as any).categorie}
+              {produit.category_name || legacy.categorie}
             </span>
           ) : null}
 
@@ -103,7 +122,7 @@ export function ProductCard({ produit, showWhatsApp = true }: ProductCardProps) 
           <div>
             <span className="text-[10px] text-base-content/50 block font-medium">Prix</span>
             <span className="text-sm sm:text-base font-black text-primary tabular-nums tracking-tight">
-              {formatPrice(produit.price ?? (produit as any).prix, produit.currency)}
+              {formatPrice(produit.price ?? legacy.prix, produit.currency)}
             </span>
           </div>
 

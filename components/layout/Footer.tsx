@@ -63,9 +63,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
               Découvrir
-            </h4>
+            </h2>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link href="/produits" className="text-base-content/75 hover:text-primary transition-colors">
@@ -78,6 +78,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/marchands" className="text-base-content/75 hover:text-primary transition-colors">
+                  Vendeurs &amp; Marchands
+                </Link>
+              </li>
+              <li>
                 <Link href="/recherche" className="text-base-content/75 hover:text-primary transition-colors">
                   Recherche avancée
                 </Link>
@@ -86,9 +91,9 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
               Marchands & Gestion
-            </h4>
+            </h2>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link href="/dashboard" className="text-base-content/75 hover:text-primary transition-colors">
@@ -114,16 +119,16 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
               Plateforme & Documentation
-            </h4>
+            </h2>
             <p className="text-xs text-base-content/60 leading-relaxed mb-3">
               Propulsé par une API haute performance. Transactions directes et sécurisées avec les marchands vérifiés via WhatsApp.
             </p>
             <a
               href="/api-proxy/docs"
               target="_blank"
-              rel="noopener noreferrer"
+              rel="nofollow noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs text-primary font-medium hover:underline"
             >
               <FileText className="w-3.5 h-3.5" />

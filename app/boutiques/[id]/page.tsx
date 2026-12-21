@@ -1,234 +1,161 @@
-"use client";
-
-import { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
-  Store,
-  MapPin,
-  ShieldCheck,
-  Package,
-  Calendar,
-  Sparkles,
-} from "lucide-react";
-import { boutiqueService } from "@/services/boutique.service";
-import { merchantService } from "@/services/merchant.service";
-import { type Shop } from "@/types/api.types";
-import { formatDescription, formatDate, getShopStatusInfo } from "@/utils/format";
-import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
-import { ProductCard } from "@/components/common/ProductCard";
-import { LoadingSpinner, ErrorState } from "@/components/ui";
+  DEFAULT_OG_IMAGE,
+  SITE_NAME,
+  SITE_URL,
+  buildMetaDescription,
+  fetchPublicShop,
+  getProductPath,
+  getShopPath,
+  toJsonLdHtml,
+} from "@/lib/seo";
+import { BoutiqueDetailClient } from "@/components/shops/BoutiqueDetailClient";
 
-export default function BoutiqueDetailPage() {
-  const params = useParams();
-  const router = useRouter();
-  const idOrSlug = params?.id as string;
+export const revalidate = 120;
 
-  const [boutique, setBoutique] = useState<Shop | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
 
-  const loadBoutique = async () => {
-    if (!idOrSlug) return;
-    setLoading(true);
-    setError(null);
-    try {
-      let data: Shop | null = null;
-      try {
-        data = await boutiqueService.view(idOrSlug);
-      } catch (pubErr) {
-        try {
-          const mShops = await merchantService.listShops();
-          const match = mShops.find((s) => s.id === idOrSlug || s.slug === idOrSlug);
-          if (match) {
-            data = match;
-          } else {
-            throw pubErr;
-          }
-        } catch {
-          throw pubErr;
-        }
-      }
-      setBoutique(data);
-    } catch {
-      setError("Impossible de trouver cette boutique ou le serveur ne répond pas.");
-    } finally {
-      setLoading(false);
-    }
-  };
+export async function generateMetadata({
+  params,
+}: PageProps): Promise<Metadata> {
+  const { id } = await params;
+  const boutique = await fetchPublicShop(id);
 
-  useEffect(() => {
-    loadBoutique();
-  }, [idOrSlug]);
-
-  const handleBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/boutiques");
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <LoadingSpinner size="lg" label="Chargement de la boutique..." />
-      </div>
-    );
+  if (!boutique) {
+    return {
+      title: "Boutique introuvable",
+      description: "Cette boutique n'est pas disponible sur AXIUMarket.",
+      robots: { index: false, follow: false },
+    };
   }
 
-  if (error || !boutique) {
-    return (
-      <div className="max-w-2xl mx-auto px-4 py-12">
-        <ErrorState
-          title="Boutique introuvable"
-          message={error || "La boutique demandée n'existe pas ou n'est plus accessible."}
-          onRetry={loadBoutique}
-        />
-        <div className="text-center mt-6">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="btn btn-ghost btn-sm gap-2"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Retour aux boutiques
-          </button>
-        </div>
-      </div>
-    );
+  const canonicalPath = getShopPath(boutique);
+  const productsCount = boutique.products?.length ?? 0;
+  const fallbackDesc = `Découvrez la vitrine de ${boutique.name}${
+    productsCount > 0
+      ? ` (${productsCount} article${productsCount > 1 ? "s" : ""} disponible${productsCount > 1 ? "s" : ""})`
+      : ""
+  } sur AXIUMarket et commandez en direct sur WhatsApp.`;
+  const description = buildMetaDescription(boutique.description, fallbackDesc);
+
+  const images = [boutique.cover_image_url, boutique.logo_url]
+    .filter((u): u is string => Boolean(u))
+    .map((url) => ({ url, alt: boutique.name }));
+  const ogImages = images.length > 0 ? images : [DEFAULT_OG_IMAGE];
+
+  return {
+    title: `${boutique.name} — Boutique locale`,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "website",
+      locale: "fr_FR",
+      url: `${SITE_URL}${canonicalPath}`,
+      siteName: SITE_NAME,
+      title: `${boutique.name} | ${SITE_NAME}`,
+      description,
+      images: ogImages,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${boutique.name} | ${SITE_NAME}`,
+      description,
+      images: ogImages.map((img) => img.url),
+    },
+  };
+}
+
+export default async function BoutiqueDetailPage({ params }: PageProps) {
+  const { id } = await params;
+  const boutique = await fetchPublicShop(id);
+
+  if (!boutique) {
+    const cookieStore = await cookies();
+    const hasSession = cookieStore.has("axium_has_session");
+    if (!hasSession) {
+      notFound();
+    }
+    return <BoutiqueDetailClient initialBoutique={null} idOrSlug={id} />;
   }
 
-  const statusInfo = getShopStatusInfo(boutique.status);
-  const activeProducts = boutique.products || [];
+  const canonicalUrl = `${SITE_URL}${getShopPath(boutique)}`;
+  const products = boutique.products || [];
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Store",
+        name: boutique.name,
+        description: buildMetaDescription(
+          boutique.description,
+          `${boutique.name} sur AXIUMarket`,
+          300
+        ),
+        url: canonicalUrl,
+        ...(boutique.cover_image_url
+          ? { image: boutique.cover_image_url }
+          : boutique.logo_url
+            ? { image: boutique.logo_url }
+            : {}),
+        ...(boutique.logo_url ? { logo: boutique.logo_url } : {}),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: "Accueil",
+            item: SITE_URL,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "Boutiques",
+            item: `${SITE_URL}/boutiques`,
+          },
+          {
+            "@type": "ListItem",
+            position: 3,
+            name: boutique.name,
+            item: canonicalUrl,
+          },
+        ],
+      },
+      ...(products.length > 0
+        ? [
+            {
+              "@type": "ItemList",
+              name: `Articles en vente chez ${boutique.name}`,
+              itemListElement: products.slice(0, 20).map((p, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                name: p.name,
+                url: `${SITE_URL}${getProductPath({
+                  ...p,
+                  shop_slug: boutique.slug,
+                })}`,
+              })),
+            },
+          ]
+        : []),
+    ],
+  };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8">
-      {/* Bouton Retour */}
-      <div>
-        <button
-          type="button"
-          onClick={handleBack}
-          className="btn btn-ghost btn-sm rounded-xl gap-2 text-base-content/75 hover:text-base-content"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Retour aux boutiques</span>
-        </button>
-      </div>
-
-      {/* Bannière et Profil Boutique */}
-      <div className="rounded-3xl bg-base-100 border border-base-200 overflow-hidden shadow-sm">
-        {/* Image de Couverture */}
-        <div className="h-44 sm:h-64 w-full bg-gradient-to-r from-primary/20 via-emerald-600/10 to-base-300 relative overflow-hidden">
-          {boutique.cover_image_url ? (
-            <img
-              src={boutique.cover_image_url}
-              alt={`Couverture de ${boutique.name}`}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-base-content/20">
-              <Store className="w-16 h-16 opacity-30" />
-            </div>
-          )}
-        </div>
-
-        {/* En-tête avec Logo superposé */}
-        <div className="p-6 sm:p-8 pt-0 relative">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 -mt-12 sm:-mt-16 mb-4">
-            <div className="flex items-end gap-2 sm:gap-4">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-base-100 border-4 border-base-100 overflow-hidden shadow-md flex-shrink-0">
-                {boutique.logo_url ? (
-                  <img
-                    src={boutique.logo_url}
-                    alt={boutique.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary">
-                    <Store className="w-10 h-10" />
-                  </div>
-                )}
-              </div>
-
-              <div className="pb-1">
-                <div className="flex items-center gap-1">
-                  <h1 className="text-[clamp(1rem,5vw,2rem)] bg-base-200 flex items-center justify-center rounded-2xl px-1 font-black text-base-content tracking-tight">
-                    {boutique.name}
-                  </h1>
-                  {boutique.status === "ACTIVE" && (
-                    <span className="badge badge-success badge-sm gap-1">
-                      <ShieldCheck className="w-3 h-3" />
-                      <span className="hidden md:block">Active</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 text-xs text-base-content/60 mt-1">
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    Membre depuis {formatDate(boutique.created_at)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* CTA WhatsApp Boutique */}
-            {boutique.whatsapp_url && (
-              <div className="w-full sm:w-auto">
-                <WhatsAppButton
-                  directUrl={boutique.whatsapp_url}
-                  label="Échanger avec la boutique"
-                  size="md"
-                  fullWidth
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Description */}
-          <div className="pt-4 border-t border-base-200">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-1">
-              À propos de cette boutique
-            </h2>
-            <p className="text-sm sm:text-base text-base-content/80 leading-relaxed max-w-3xl whitespace-pre-line">
-              {formatDescription(boutique.description)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Vitrine des Produits de la Boutique */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-base-200 pb-3">
-          <div className="flex items-center gap-2">
-            <Package className="w-5 h-5 text-primary" />
-            <h2 className="text-xl sm:text-2xl font-black text-base-content tracking-tight">
-              Articles en vente ({activeProducts.length})
-            </h2>
-          </div>
-        </div>
-
-        {activeProducts.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-            {activeProducts.map((p) => (
-              <ProductCard
-                key={p.id}
-                produit={{
-                  ...p,
-                  shop_name: boutique.name,
-                  shop_slug: boutique.slug,
-                }}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="p-8 text-center rounded-2xl bg-base-200/50 border border-base-200 text-base-content/60 text-sm">
-            Cette boutique n&apos;a pas encore d&apos;articles en vitrine pour le moment.
-          </div>
-        )}
-      </section>
-    </div>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: toJsonLdHtml(jsonLd) }}
+      />
+      <BoutiqueDetailClient initialBoutique={boutique} idOrSlug={id} />
+    </>
   );
 }

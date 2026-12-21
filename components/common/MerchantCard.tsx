@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { type PublicMerchant } from "@/types/api.types";
 import { formatBio } from "@/utils/format";
 import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
-import { User, ShieldCheck, Store, Package } from "lucide-react";
+import { User, ShieldCheck, Store } from "lucide-react";
 import { useState } from "react";
 
 interface MerchantCardProps {
@@ -13,7 +14,9 @@ interface MerchantCardProps {
 
 export function MerchantCard({ marchand }: MerchantCardProps) {
   const [imageError, setImageError] = useState(false);
-  const avatarUrl = marchand.avatar_url || (marchand as any).profile_pic;
+  const avatarUrl =
+    marchand.avatar_url ||
+    (marchand as PublicMerchant & { profile_pic?: string }).profile_pic;
   const shopsCount =
     marchand.shops_count ?? (Array.isArray(marchand.shops) ? marchand.shops.length : 0);
   const merchantHref = `/marchands/${encodeURIComponent(marchand.username || marchand.id)}`;
@@ -25,20 +28,22 @@ export function MerchantCard({ marchand }: MerchantCardProps) {
           {/* Avatar */}
           <Link
             href={merchantHref}
-            className="w-13 h-13 rounded-full bg-base-200 overflow-hidden border-2 border-primary/20 flex-shrink-0 block"
+            className="relative w-13 h-13 rounded-full bg-base-200 overflow-hidden border-2 border-primary/20 flex-shrink-0 block"
             aria-label={marchand.display_name || marchand.username}
           >
             {avatarUrl && !imageError ? (
-              <img
+              <Image
                 src={avatarUrl}
                 alt={marchand.display_name || marchand.username}
+                fill
+                sizes="56px"
                 loading="lazy"
                 onError={() => setImageError(true)}
-                className="w-full h-full object-cover"
+                className="object-cover"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-primary/10 text-primary">
-                <User className="w-6 h-6" />
+                <User className="w-6 h-6" aria-hidden="true" />
               </div>
             )}
           </Link>

@@ -29,7 +29,10 @@ export function BottomNav() {
   ];
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-base-100/95 backdrop-blur-md border-t border-base-200 shadow-lg px-2 py-1 safe-area-bottom">
+    <nav
+      aria-label="Navigation mobile"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-base-100/95 backdrop-blur-md border-t border-base-200 shadow-lg px-2 py-1 safe-area-bottom"
+    >
       <div className="flex items-center justify-around">
         {navItems.map((item) => {
           const isActive =

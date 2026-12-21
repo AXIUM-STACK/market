@@ -28,7 +28,7 @@ export function getProductCanonicalUrl(produit: Product, originUrl?: string): st
     originUrl ||
     (typeof window !== "undefined" && window.location.origin
       ? window.location.origin
-      : "https://axiumarket.com");
+      : process.env.NEXT_PUBLIC_SITE_URL || "https://market.axium.cc");
 
   const path =
     produit.shop_slug && produit.slug

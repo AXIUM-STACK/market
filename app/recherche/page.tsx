@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Search, Package, Store, Users, X } from "lucide-react";
 import { produitService } from "@/services/produit.service";
-import { type GlobalSearchResponse, type Product, type Shop, type PublicMerchant } from "@/types/api.types";
+import { type GlobalSearchResponse } from "@/types/api.types";
 import { ProductCard } from "@/components/common/ProductCard";
 import { ShopCard } from "@/components/common/ShopCard";
 import { MerchantCard } from "@/components/common/MerchantCard";
@@ -16,10 +16,16 @@ function SearchContent() {
   const initialQuery = searchParams.get("q") || "";
 
   const [query, setQuery] = useState(initialQuery);
+  const [prevInitialQuery, setPrevInitialQuery] = useState(initialQuery);
   const [activeTab, setActiveTab] = useState<"all" | "products" | "shops" | "merchants">("all");
   const [searchResults, setSearchResults] = useState<GlobalSearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (prevInitialQuery !== initialQuery) {
+    setPrevInitialQuery(initialQuery);
+    setQuery(initialQuery);
+  }
 
   const executeSearch = async (searchTerm: string) => {
     if (!searchTerm.trim()) {
@@ -40,10 +46,27 @@ function SearchContent() {
   };
 
   useEffect(() => {
-    if (initialQuery.trim()) {
-      setQuery(initialQuery);
-      executeSearch(initialQuery);
-    }
+    if (!initialQuery.trim()) return;
+    let cancelled = false;
+    produitService
+      .search(initialQuery.trim(), 30)
+      .then((data) => {
+        if (!cancelled) {
+          setSearchResults(data);
+          setError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Impossible d'effectuer la recherche. Veuillez vérifier votre connexion.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [initialQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -78,27 +101,33 @@ function SearchContent() {
       </div>
 
       {/* Barre de Recherche */}
-      <form onSubmit={handleSearchSubmit} className="relative max-w-2xl">
-        <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/40" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Rechercher un article, une boutique ou un vendeur..."
-          className="input input-bordered w-full pl-11 pr-10 rounded-2xl text-base shadow-sm focus:input-primary h-12"
-          autoFocus={!initialQuery}
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={clearSearch}
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-base-content/40 hover:text-base-content"
-            aria-label="Effacer le texte"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </form>
+      <search>
+        <form onSubmit={handleSearchSubmit} className="relative max-w-2xl" role="search">
+          <label htmlFor="global-search-input" className="sr-only">
+            Rechercher un article, une boutique ou un vendeur
+          </label>
+          <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/40" aria-hidden="true" />
+          <input
+            id="global-search-input"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Rechercher un article, une boutique ou un vendeur..."
+            className="input input-bordered w-full pl-11 pr-10 rounded-2xl text-base shadow-sm focus:input-primary h-12"
+            autoFocus={!initialQuery}
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-base-content/40 hover:text-base-content"
+              aria-label="Effacer le texte"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </form>
+      </search>
 
       {/* Onglets Filtres */}
       {searchResults && (

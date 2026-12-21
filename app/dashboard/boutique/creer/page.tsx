@@ -228,7 +228,7 @@ export default function CreateBoutiquePage() {
               disabled={submitting || success}
               helperText={
                 slug
-                  ? `Lien public : axiumarket.com/boutiques/${slug}`
+                  ? `Lien public : market.axium.cc/boutiques/${slug}`
                   : "Se complète automatiquement à partir du nom de la boutique"
               }
             />

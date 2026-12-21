@@ -28,7 +28,7 @@ export function EmptyState({
       <div className="w-16 h-16 rounded-full bg-base-100 flex items-center justify-center text-base-content/40 shadow-sm mb-4">
         {icon || <PackageOpen className="w-8 h-8 text-primary/70" />}
       </div>
-      <h3 className="text-lg sm:text-xl font-bold text-base-content mb-1.5">{title}</h3>
+      <h2 className="text-lg sm:text-xl font-bold text-base-content mb-1.5">{title}</h2>
       <p className="text-sm text-base-content/70 max-w-sm mb-6 leading-relaxed">
         {description}
       </p>

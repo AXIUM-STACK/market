@@ -39,10 +39,12 @@ export const tokenStorage = {
   set(token: string): void {
     if (typeof window === "undefined") return;
     localStorage.setItem(TOKEN_KEY, token);
+    document.cookie = "axium_has_session=1; Path=/; SameSite=Lax";
   },
   remove(): void {
     if (typeof window === "undefined") return;
     localStorage.removeItem(TOKEN_KEY);
+    document.cookie = "axium_has_session=; Path=/; Max-Age=0; SameSite=Lax";
   },
 };
 

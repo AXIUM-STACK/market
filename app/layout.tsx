@@ -6,6 +6,13 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { FavoritesProvider } from "@/hooks/useFavorites";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { PwaManager } from "@/components/pwa/PwaManager";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_OG_IMAGE,
+  DEFAULT_TITLE,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
 
 // ─────────────────────────────────────────────────────────────────
 // Police Montserrat — chargée via next/font/google (zero layout shift)
@@ -31,20 +38,47 @@ export const viewport: Viewport = {
 // Métadonnées SEO & PWA
 // ─────────────────────────────────────────────────────────────────
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "AXIUMarket — Le marché de proximité en direct sur WhatsApp",
+    default: DEFAULT_TITLE,
     template: "%s | AXIUMarket",
   },
-  description:
-    "Trouvez les articles disponibles dans les boutiques de votre ville et finalisez vos achats en direct avec les vendeurs locaux sur WhatsApp.",
-  keywords: ["marketplace", "Kinshasa", "RDC", "boutiques", "produits", "WhatsApp", "commerce local", "PWA"],
-  authors: [{ name: "AXIUMarket" }],
-  applicationName: "AXIUMarket",
+  description: DEFAULT_DESCRIPTION,
+  keywords: [
+    "AXIUMarket",
+    "marketplace locale",
+    "boutiques locales",
+    "achat WhatsApp",
+    "Kinshasa",
+    "RDC",
+    "produits",
+    "vendeurs locaux",
+    "commerce de proximité",
+  ],
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  applicationName: SITE_NAME,
   manifest: "/manifest.webmanifest",
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "AXIUMarket",
+    title: SITE_NAME,
   },
   formatDetection: {
     telephone: true,
@@ -52,12 +86,19 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
   icons: {
     icon: [
+      { url: "/icons/icon-96x96.png", sizes: "96x96", type: "image/png" },
       { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
       { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
-      { url: "/logo.png" },
       { url: "/favicon.ico" },
     ],
     apple: [

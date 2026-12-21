@@ -85,6 +85,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Restauration immédiate depuis localStorage au montage côté client
     const token = tokenStorage.get();
+    if (token && typeof document !== "undefined") {
+      document.cookie = "axium_has_session=1; Path=/; SameSite=Lax";
+    }
     const cached = userStorage.get<UserProfileResponse>();
     if (token && cached) {
       setUser(cached);

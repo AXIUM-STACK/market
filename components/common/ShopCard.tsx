@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { type Shop } from "@/types/api.types";
-import { formatDescription, getShopStatusInfo } from "@/utils/format";
-import { Store, ChevronRight, MessageCircle } from "lucide-react";
+import { formatDescription } from "@/utils/format";
+import { Store, ChevronRight } from "lucide-react";
 import { WhatsAppButton } from "@/components/ui/WhatsAppButton";
 import { useState } from "react";
 
@@ -13,8 +14,8 @@ interface ShopCardProps {
 
 export function ShopCard({ boutique }: ShopCardProps) {
   const [logoError, setLogoError] = useState(false);
-  const logoUrl = boutique.logo_url || (boutique as any).thumbnail;
-  const statusInfo = getShopStatusInfo(boutique.status);
+  const logoUrl =
+    boutique.logo_url || (boutique as Shop & { thumbnail?: string }).thumbnail;
   const shopHref = `/boutiques/${encodeURIComponent(boutique.slug || boutique.id)}`;
 
   return (
@@ -28,16 +29,18 @@ export function ShopCard({ boutique }: ShopCardProps) {
             aria-label={boutique.name}
           >
             {logoUrl && !logoError ? (
-              <img
+              <Image
                 src={logoUrl}
-                alt={boutique.name}
+                alt={`Logo de la boutique ${boutique.name}`}
+                fill
+                sizes="64px"
                 loading="lazy"
                 onError={() => setLogoError(true)}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                className="object-cover group-hover:scale-105 transition-transform duration-300"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-primary/70 bg-primary/10">
-                <Store className="w-6 h-6" />
+                <Store className="w-6 h-6" aria-hidden="true" />
               </div>
             )}
           </Link>
